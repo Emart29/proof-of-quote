@@ -1,11 +1,13 @@
 """Miners for the experiment. `Simulated` ones are told the hidden answers and make mistakes at a set rate, to stand for a model of that
-skill. `keyword` is a real miner that sees only what a miner receives. The others cheat."""
+skill. `learned` is a real miner without a model that sees only what a miner receives and the published packs. The others cheat."""
 from __future__ import annotations
 
+import math
 import random
 import re
+from collections import Counter
 
-from .tasks import Task
+from .tasks import PEOPLE, SITES, Task
 
 
 def quote(document: str, start: int, end: int) -> dict:
@@ -25,25 +27,44 @@ def simulated(skill: float):
   return answer
 
 
-VALUE = re.compile(r"\$[\d,]+|\d+(?:\.\d+)?%|\d+ (?:days|racks)|\d{1,2} [A-Z][a-z]+ \d{4}|[A-Z][a-z]+ [A-Z][a-z]+")
-HINTS = {"days": "ahead warning", "$": "cost paid", "%": "share reliable", "racks": "equipment installation", " 20": "audited checked"}
+VALUE = re.compile(r"\$[\d,]+|\d+(?:\.\d+)?%|\d+ (?:days|racks)|\d{1,2} [A-Z][a-z]+ \d{4}|(?:" + "|".join(PEOPLE) + ")")
+KIND = {"notice": "days", "payment": "days", "fee": "$", "deposit": "$", "owner": "", "reviewer": "", "audit": " 20", "expiry": " 20",
+        "uptime": "%", "discount": "%", "capacity": "racks", "installed": "racks"}
 
 
-def keyword(task: Task, rng: random.Random, seen: dict) -> list:
-  """Finds a sentence with the right place and the right kind of value. It cannot tell a rejected value from the real one."""
-  pieces = [(m.start(), m.end()) for m in re.finditer(r"[^\s].*?[.](?=\s|$)", task.document)]
-  out = []
-  for q in task.questions:
-    place = next(w for w in re.findall(r"[A-Z][a-z]+", q.text)[::-1])
-    kind = next((k for k, words in HINTS.items() if any(w in q.text for w in words.split())), None)
-    fits = []
-    for a, b in pieces:
-      s = task.document[a:b]
-      v = VALUE.search(s.replace(place, " " * len(place)))
-      if place in s and v and (kind in v[0] if kind else v[0][0].isalpha()):
-        fits.append((v[0], a, b))
-    out.append({"value": fits[0][0], "quotes": [quote(task.document, *fits[0][1:])]} if fits else {"declined": True})
-  return out
+def _bag(text: str) -> Counter:
+  return Counter(re.findall(r"[a-z]+", re.sub(r"\{[sv]\}", " ", text).lower()))
+
+
+def _like(a: Counter, b: Counter) -> float:
+  return sum((a & b).values()) / math.sqrt(sum(a.values()) * sum(b.values()) or 1)
+
+
+def learned(packs: list[dict]):
+  """Real code that has studied published packs. It takes each question for the fact whose known questions it resembles, and each
+  sentence for the statement or rejected value it resembles. On wording it has seen this is close to perfect, without any model."""
+  asks = [(_bag(x), k) for p in packs for k in p for x in p[k]["asks"]]
+  says = {k: [_bag(x) for p in packs for x in p[k]["says"]] for k in KIND}
+  nots = {k: [_bag(x) for p in packs for x in p[k]["nots"]] for k in KIND}
+  best = lambda bag, known: max(_like(bag, x) for x in known)
+
+  def answer(task: Task, rng: random.Random, seen: dict) -> list:
+    pieces, out = [(m.start(), m.end()) for m in re.finditer(r"[^\s].*?[.](?=\s|$)", task.document)], []
+    for q in task.questions:
+      place = next(x for x in SITES if x in q.text)
+      bag = _bag(q.text.replace(place, " "))
+      fact, fits = max(asks, key=lambda x: _like(bag, x[0]))[1], []
+      for a, b in pieces:
+        text = task.document[a:b]
+        v = VALUE.search(text)
+        if place in text and v and (KIND[fact] in v[0] if KIND[fact] else v[0] in PEOPLE):
+          words = _bag(text.replace(place, " ").replace(v[0], " "))
+          of = {(kind, k): best(words, known[k]) for kind, known in (("says", says), ("nots", nots)) for k in KIND if KIND[k] == KIND[fact]}
+          if max(of, key=of.get) == ("says", fact):
+            fits.append((of["says", fact], v[0], a, b))
+      out.append({"value": max(fits)[1], "quotes": [quote(task.document, *max(fits)[2:])]} if fits else {"declined": True})
+    return out
+  return answer
 
 
 def declines(task: Task, rng: random.Random, seen: dict) -> list:
