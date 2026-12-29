@@ -71,7 +71,7 @@ def test_reader_must_not_name_a_wrong_value_as_well():
   entry, other = ({k: v[0] for k, v in writer.PLAIN[f].items()} for f in ("fee", "deposit"))
   every = " or ".join(writer.VALUES["fee"])
   assert not writer.understood(lambda m, t: every, entry, other, "fee", random.Random(1))
-  right = lambda cut: lambda m, t: cut(re.search(r"yearly price of Norley is (\S+)[.]", m)[1])
+  right = lambda cut: lambda m, t: cut(re.search(r"Using Norley costs (\S+) a year", m)[1])
   assert writer.understood(right(str), entry, other, "fee", random.Random(1)) and writer.understood(right(lambda v: v.strip("$").replace(",", "")), entry, other, "fee", random.Random(1))
   assert not writer.understood(right(lambda v: v + "0"), entry, other, "fee", random.Random(1))
 
