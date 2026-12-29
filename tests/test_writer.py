@@ -19,8 +19,8 @@ def author(extra=()):
 
   def ask(message, temperature):
     fact = min((message.index(v), k) for v, k in fact_of.items() if v in message)[1]
-    kind = "asks" if "questions that ask" in message else "nots" if "not the value that holds now" in message else "says"
-    return "\n".join([*extra, *(f"{n}. {x}" for n, x in enumerate(GOOD[fact][kind], 1))])
+    kind = "asks" if "that ask for" in message else "nots" if "does not hold now" in message else "says"
+    return "\n".join([*extra, *(f"{n}. {x}".replace("{s}", writer.PLACE).replace("{v}", writer.VALUES[fact][0]) for n, x in enumerate(GOOD[fact][kind], 1))])
   return ask
 
 

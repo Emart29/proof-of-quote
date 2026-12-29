@@ -24,6 +24,8 @@ PAIRS |= {b: a for a, b in PAIRS.items()}
 STYLES = ["a caretaker's handover note", "a newsletter for staff", "minutes of a meeting", "an engineer's logbook", "a friendly letter to a colleague",
           "a briefing for a new manager", "a blunt internal memo", "a phone call written down", "answers to frequent questions", "a guide for visitors"]
 MISSED = ["was asked for and refused", "was true earlier and is not any more", "was planned and never happened", "was a mistake that has been corrected"]
+PLACE = "Norley"
+PLAIN = json.loads((Path(__file__).parent / "plain.json").read_text(encoding="utf-8"))  # simple wording, for examples and for the reader's check
 VALUES = {"notice": ["45 days", "62 days", "31 days", "88 days"], "fee": ["$12,400", "$9,150", "$33,700", "$20,050"],
           "owner": ["Ada Obi", "Lars Holm", "Dana Roth", "Femi Cole"], "audit": ["3 May 2025", "19 March 2026", "8 October 2027", "21 June 2024"],
           "uptime": ["97.12%", "41.80%", "88.35%", "12.06%"], "capacity": ["310 racks", "145 racks", "520 racks", "78 racks"]}
@@ -46,23 +48,27 @@ def server(url: str, model: str, key: str = "", wait: float = 180) -> Ask:
 
 
 def request(fact: str, kind: str, count: int, rng: random.Random) -> str:
-  """The message that asks for sentences of one kind about one fact."""
-  example = VALUES[fact][0]
+  """The message that asks for sentences of one kind about one fact. The model writes about a real-looking place and value, which is
+  what it does well; `lines` then puts the marks in their place."""
+  value, example = VALUES[fact][0], PLAIN[fact][kind][0].replace("{s}", PLACE).replace("{v}", VALUES[fact][0])
   if kind == "asks":
-    what = f"questions that ask for this fact: {MEANS[fact]}. A question must not be mistaken for one about this other fact: {MEANS[PAIRS[fact]]}. Write {{s}} where the name of the site goes, a place such as Norley, once in each question. Do not give the value"
+    what = f"questions about {PLACE} that ask for the {MEANS[fact]}. None may be mistaken for a question about the {MEANS[PAIRS[fact]]}. Name {PLACE} once in each. Do not give the answer"
+  elif kind == "says":
+    what = f"sentences which say that for {PLACE} the {MEANS[fact]}: {value}. Write {PLACE} and {value} exactly so, once in each, and use no other number"
   else:
-    what = (f"sentences that state this fact about a site: {MEANS[fact]}" if kind == "says" else
-            f"sentences about this fact: {MEANS[fact]}. Each must give a value that {rng.choice(MISSED)}, and must make plain that it is not the value that holds now")
-    what += f". Write {{s}} where the name of the site goes, a place such as Norley, and {{v}} where the value goes, each once in each sentence. The value already carries its unit, for example \"{example}\", so do not add one, and do not add an s after {{v}}. Use no other numbers"
-  return f"Write {count} different {what}. Write in the style of {rng.choice(STYLES)}, in clear everyday words that say exactly this and nothing vague, each built differently from the others. Do not invent anything else about the site, such as memberships, rentals or guests. One full sentence per line and nothing else: no numbering, no quotation marks."
+    what = (f"sentences which say that for {PLACE} the value {value} {rng.choice(MISSED)}, as the {MEANS[fact]}. A reader must see that {value} does not hold now. "
+            f"Do not say what does hold. Write {PLACE} and {value} exactly so, once in each, and use no other number or name")
+  return (f"Write {count} different {what}. Write in the style of {rng.choice(STYLES)}, in clear everyday words, each built differently from the others. "
+          "Do not invent anything else about the site, such as memberships, rentals or guests. One full sentence per line and nothing else: no numbering, no quotation marks.\n"
+          f"This is the kind of line that is meant; use other words and another shape: {example}")
 
 
-def lines(reply: str) -> list[str]:
+def lines(reply: str, fact: str) -> list[str]:
   out = []
   for x in reply.splitlines():
-    x = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", x).strip().strip('"“”').strip()
+    x = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", x).strip().strip('"“”').strip()
     if x:
-      out.append(x)
+      out.append(x.replace(PLACE, "{s}").replace(VALUES[fact][0], "{v}"))
   return out
 
 
@@ -72,7 +78,7 @@ def understood(read: Ask, entry: dict[str, str], other: dict[str, str], fact: st
   text = [entry["says"].replace("{v}", values[0]), entry["nots"].replace("{v}", values[1]),
           other["says"].replace("{v}", values[2]), other["nots"].replace("{v}", values[3])]
   rng.shuffle(text)
-  reply = read(("\n".join(text) + "\n\n" + entry["asks"] + "\nAnswer with the value only.").replace("{s}", "Norley"), 0.0)
+  reply = read(("\n".join(text) + "\n\n" + entry["asks"] + "\nAnswer with the value only.").replace("{s}", PLACE), 0.0)
   bare = [re.sub(r"^\$|,|%$| (?:days|racks)$", "", v) for v in values]  # a reader may leave out the unit and the comma
   found = [re.search(rf"(?<![\d.]){re.escape(v)}(?!\d|[.]\d)", re.sub(r"(?<=\d),(?=\d)", "", reply)) is not None for v in bare]
   return found == [True, False, False, False]
@@ -80,7 +86,7 @@ def understood(read: Ask, entry: dict[str, str], other: dict[str, str], fact: st
 
 def write(ask: Ask, read: Ask, published: list[dict], seed: int, tries: int = 12, log=lambda *a: None, begun: dict | None = None, keep=lambda pack: None) -> dict:
   """A pack that passes every check. Raises when the model cannot supply one. `begun` is an unfinished pack to go on from, `keep` saves it."""
-  rng, seen = random.Random(seed), sentences(published)
+  rng, seen = random.Random(seed), sentences([*published, PLAIN])
   pack, count = dict(begun or {}), {"form": 0, "too close": 0, "unclear": 0, "kept": 0}
   seen += sentences([pack])
   for fact in [f for f in MEANS if f not in pack]:
@@ -91,9 +97,10 @@ def write(ask: Ask, read: Ask, published: list[dict], seed: int, tries: int = 12
         break
       fresh = {k: [] for k in NEED}
       for kind in short:
-        for x in lines(ask(request(fact, kind, NEED[kind] + 2, rng), 0.9)):
-          if fault(kind, x) or "Norley" in x:
+        for x in lines(ask(request(fact, kind, NEED[kind] + 2, rng), 0.9), fact):
+          if fault(kind, x):
             count["form"] += 1
+            log("form", fact, kind, fault(kind, x), "|", x)
           elif like(x, seen):
             count["too close"] += 1
           else:
@@ -130,7 +137,6 @@ def write(ask: Ask, read: Ask, published: list[dict], seed: int, tries: int = 12
   return pack
 
 
-PLAIN = json.loads((Path(__file__).parent / "plain.json").read_text(encoding="utf-8"))  # simple wording, for the reader's check only
 
 if __name__ == "__main__":
   if len(sys.argv) < 2 or not os.environ.get("POQ_MODEL_URL"):
