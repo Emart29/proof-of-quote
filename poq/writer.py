@@ -81,7 +81,6 @@ def understood(read: Ask, entry: dict[str, str], other: dict[str, str], fact: st
 def write(ask: Ask, read: Ask, published: list[dict], seed: int, tries: int = 12, log=lambda *a: None, begun: dict | None = None, keep=lambda pack: None) -> dict:
   """A pack that passes every check. Raises when the model cannot supply one. `begun` is an unfinished pack to go on from, `keep` saves it."""
   rng, seen = random.Random(seed), sentences(published)
-  helper = published[-1] if published else None
   pack, count = dict(begun or {}), {"form": 0, "too close": 0, "unclear": 0, "kept": 0}
   seen += sentences([pack])
   for fact in [f for f in MEANS if f not in pack]:
@@ -99,7 +98,7 @@ def write(ask: Ask, read: Ask, published: list[dict], seed: int, tries: int = 12
             count["too close"] += 1
           else:
             fresh[kind].append(x)
-      other = pack.get(PAIRS[fact]) or (helper or {}).get(PAIRS[fact]) or PLAIN[PAIRS[fact]]
+      other = PLAIN[PAIRS[fact]]
       base = {k: (good[k] or [None])[0] or PLAIN[fact][k][0] for k in NEED}
       for kind in short:
         for x in fresh[kind]:
