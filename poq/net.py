@@ -11,6 +11,7 @@ import ipaddress
 import json
 import sys
 import time
+from collections import Counter
 from dataclasses import dataclass
 
 import bittensor as bt
@@ -126,7 +127,7 @@ def app(wallet, answers, validators, at_once: int = 4):
   from starlette.routing import Route
 
   me = bt.resolve_signer(wallet, role="hotkey").ss58_address
-  seen, busy = http_auth.InMemoryNonceStore(), set()
+  seen, busy = http_auth.InMemoryNonceStore(), Counter()
   room = asyncio.Semaphore(at_once)
 
   def refuse(status: int, why: str) -> Response:
@@ -150,9 +151,9 @@ def app(wallet, answers, validators, at_once: int = 4):
         raise TypeError
     except (ValueError, KeyError, TypeError, RecursionError):
       return refuse(400, "not a question")
-    if caller in busy:
-      return refuse(429, "still answering your last question")
-    busy.add(caller)
+    if busy[caller] >= 2:  # a round and a customer's question may meet
+      return refuse(429, "still answering your last questions")
+    busy[caller] += 1
     try:
       async with room:
         given = await run_in_threadpool(answers, {"document": task["document"], "questions": task["questions"]})
@@ -160,7 +161,7 @@ def app(wallet, answers, validators, at_once: int = 4):
       print(f"could not answer: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
       return refuse(503, "could not answer")
     finally:
-      busy.discard(caller)
+      busy[caller] -= 1
     body = json.dumps({"answers": given}, ensure_ascii=False).encode()
     return Response(body, 200, http_auth.sign(wallet, method="POST", path=_reply_path(raw), body=body, receiver_ss58=caller), "application/json")
 

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proof-of-Quote</title>
+<style>
+  :root { color-scheme: light dark; --ink: #16211c; --soft: #55645c; --page: #f6f8f6; --card: #fff; --line: #cfd8d2; --go: #0b6b47; --on: #fff; --mark: #ffe58a; --mark-ink: #16211c; --bad: #a3331f; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #e8efea; --soft: #a3b3aa; --page: #101613; --card: #18211c; --line: #34423a; --go: #55c596; --on: #0c1a13; --mark: #6d5a12; --mark-ink: #fff6d5; --bad: #ff9c87; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  p { margin: 0 0 12px; } .soft { color: var(--soft); }
+  .two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; margin-top: 26px; align-items: start; }
+  @media (max-width: 800px) { .two { grid-template-columns: minmax(0, 1fr); } }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  textarea, #text { width: 100%; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  #document { height: 420px; resize: vertical; } #questions { height: 118px; resize: vertical; }
+  #text { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 420px; }
+  mark { background: var(--mark); color: var(--mark-ink); border-radius: 3px; padding: 1px 0; }
+  button { font: inherit; font-weight: 600; border-radius: 8px; padding: 10px 18px; border: 1px solid var(--go); background: var(--go); color: var(--on); cursor: pointer; }
+  button.plain { background: none; color: var(--go); } button:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 22px; }
+  ol { list-style: none; margin: 0; padding: 0; } li { border-top: 1px solid var(--line); padding: 14px 0; overflow-wrap: anywhere; }
+  .value { font-size: 21px; font-weight: 650; margin: 2px 0 6px; } .none { color: var(--soft); } .bad { color: var(--bad); }
+  blockquote { margin: 0 0 8px; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  .small { font-size: 14px; }
+</style>
+<main>
+  <h1>Answers you can check</h1>
+  <p class="soft">Miners on a Bittensor subnet read the document. An answer is shown only if its quote is word for word in the text and contains the answer.</p>
+  <div class="two">
+    <section>
+      <label for="document" id="doclabel">Document</label>
+      <textarea id="document" maxlength="20000"></textarea>
+      <div id="text" hidden tabindex="0" aria-labelledby="doclabel"></div>
+      <div class="row"><button class="plain" id="edit" hidden>Edit document</button></div>
+    </section>
+    <section>
+      <label for="questions">Questions, one per line (up to 5)</label>
+      <textarea id="questions"></textarea>
+      <div class="row"><button id="ask">Ask the miners</button><button class="plain" id="save" hidden>Download proof</button></div>
+      <div id="state" role="status" class="soft"></div>
+      <ol id="answers"></ol>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const add = (to, tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; to.append(e); return e; };
+$("document").value = `Harbour Street Workshop: rental terms
+
+The workshop is let by the month. Rent is $1,850 and is due on the 3rd of each month.
+A deposit of $2,400 is held until the keys are returned.
+Tenants may leave after giving 45 days of written notice. An earlier draft asked for 90 days, but that was dropped.
+Ruth Okafor looks after repairs. Questions about rent go to Daniel Marsh.
+The lift was last inspected on 14 May 2026.`;
+$("questions").value = "How much notice must a tenant give?\nWho handles repairs?\nIs parking included?";
+let result = null;
+
+function show(text, quotes) {
+  const box = $("text"); box.textContent = "";
+  let at = 0; const chars = Array.from(text);  // the subnet counts characters, not UTF-16 units
+  for (const q of quotes.sort((a, b) => a.start - b.start)) {
+    if (q.end <= at) continue;
+    const from = Math.max(q.start, at);
+    box.append(chars.slice(at, from).join("")); add(box, "mark", chars.slice(from, q.end).join("")); at = q.end;
+  }
+  box.append(chars.slice(at).join(""));
+}
+function editing(on) { $("document").hidden = !on; $("text").hidden = on; $("edit").hidden = on; }
+$("edit").onclick = () => { editing(true); $("document").focus(); };
+$("save").onclick = () => {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(result, null, 1)], {type: "application/json"}));
+  a.download = "proof-of-quote.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("ask").onclick = async () => {
+  const text = $("document").value, questions = $("questions").value.split("\n").map(q => q.trim()).filter(Boolean);
+  $("answers").textContent = ""; $("save").hidden = true; $("state").className = "soft";
+  $("ask").disabled = true; $("state").textContent = "Miners are reading the document…";
+  try {
+    const r = await fetch("ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({document: text, questions})});
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.error);
+    result = body; $("state").textContent = "";
+    for (const a of body.answers) {
+      const li = add($("answers"), "li", ""); add(li, "div", a.question, "soft");
+      if (a.status === "checked") {
+        add(li, "div", a.value, "value"); a.quotes.forEach(q => add(li, "blockquote", q.text));
+      } else add(li, "div", a.status === "the document does not say" ? "The document does not say" : "No answer passed the check", "value none");
+      const all = `${a.asked} ${a.asked === 1 ? "miner" : "miners"}`;
+      add(li, "div", a.asked === 1 ? "1 miner asked" : (a.agree ? `${a.agree} of ${all} agree` : `${all} asked`) + (a.dropped ? `, ${a.dropped} failed the check` : ""), "soft small");
+    }
+    show(text, body.answers.flatMap(a => a.quotes || [])); editing(false); $("save").hidden = false;
+  } catch (e) { $("state").className = "bad"; $("state").textContent = e instanceof TypeError || e instanceof SyntaxError ? "The server cannot be reached. Please try again." : e.message; }
+  $("ask").disabled = false;
+};
+</script>
+</html>

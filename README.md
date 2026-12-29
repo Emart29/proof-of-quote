@@ -4,7 +4,7 @@ A Bittensor subnet for answers you can check. Miners answer questions about a se
 
 Built for the 2026 Bittensor Global Hackathon, Track 1: Build a Subnet.
 
-> **Status (Dec 29, 2026): runs on a local Bittensor chain, not on the public test network yet.** A validator and miners find each other through the chain, exchange signed questions and answers, and the weights are set. Still to come: testnet registration, the demo API and the video.
+> **Status (Dec 29, 2026): runs on a local Bittensor chain, not on the public test network yet.** A validator and miners find each other through the chain, exchange signed questions and answers, and the weights are set. A demo page puts any document to the miners. Still to come: testnet registration and the video.
 
 ## The problem
 
@@ -134,6 +134,8 @@ These are few rounds with one small model, which also wrote and proofread the fi
 
 ## Limits
 
+- **Miners can tell a customer's question from a scored one.** Scored documents follow a set pattern, so a miner could work hard in the rounds and be lazy for customers. Making the scored documents look like real ones is the next thing to improve.
+
 - **A validator can still say that a miner did not reply.** A signature proves what was answered, not that nothing was. Several validators would make this visible, since each keeps its own rounds.
 - **The maker of a block has some say in its hash.** A validator that also makes that block, or works with whoever does, could still influence a seed. Promises made before the first published round are not checked.
 
@@ -148,7 +150,22 @@ These are few rounds with one small model, which also wrote and proofread the fi
 - **AI agents** that must verify a fact before acting on it, through a simple API that returns claims with their quotes.
 - **Builders of retrieval (RAG) systems** who want a grounded-answer service without hosting their own models.
 
-The demand-side demo for the final submission: a small API that sends a question and documents to the subnet and returns a checked answer with its quotes.
+## Ask about your own document
+
+![The demo page: a rental document with two quoted sentences highlighted, and three answers beside it](docs/demo.png)
+
+`poq/api.py` sends a document and up to five questions to the best miners, the champion first, and shows only answers that code can confirm: the quote is word for word in the document, and it contains the answer. The answer that most miners gave wins, and the best miner decides a tie.
+
+```bash
+python -m poq.api --network test --netuid N --wallet W --hotkey H --rounds rounds/
+curl -s http://127.0.0.1:8000/ask -d '{"document": "Rent is $1,850 a month.", "questions": ["How much is the rent?"]}'
+```
+
+Every result carries the miners' signed replies. `python -m poq.verify proof-of-quote.json` checks a downloaded result on your own computer, without trusting the server.
+
+With one miner running the free 7B model, all 12 questions on two short documents written for this test came out right, four of them questions that the document does not answer. A question took about 8 seconds on four processor cores. That is a small test, not a measure of quality.
+
+The check proves that the words are in the document. It cannot prove that they answer the question; that rests on the miners, on how well they score in the rounds, and on how many agree.
 
 ## Roadmap
 
@@ -156,7 +173,8 @@ The demand-side demo for the final submission: a small API that sends a question
 |---|---|
 | Dec 2026 | Design, task maker, wording written by a model, scorer, weights, model-backed miner, cheating experiments (done) |
 | Dec 2026 | Miner and validator over signed web requests (`bittensor.http_auth`, SDK 11); honest and cheating miners on a local chain (done) |
-| Jan 12–16 | Testnet registration (NetUID), demo API, documentation |
+| Dec 2026 | Demo API and page, with proofs that can be checked (done) |
+| Jan 12–16 | Testnet registration (NetUID), documentation |
 | Jan 19 | Final submission: repository, NetUID, demo video, pitch |
 
 ## Run it

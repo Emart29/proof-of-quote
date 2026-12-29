@@ -1,13 +1,17 @@
-"""A miner with a model behind it. Code finds the sentences that name the site, the model picks the value, code finds the quote."""
+"""A miner with a model behind it. Code finds the sentences that fit the question, the model picks the value, code finds the quote."""
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 from .strategies import quote
 
+MOST = 24  # sentences shown to the model for one question
+
 
 def sentences(document: str) -> list[tuple[int, int]]:
-  return [m.span() for m in re.finditer(r"\S.*?[.](?=\s|$)", document)]
+  """Where each sentence sits. A line without a full stop, such as a heading or a table row, counts as one."""
+  return [m.span() for m in re.finditer(r"\S[^\n]*?(?:[.!?](?=\s|$)|(?=\s*(?:\n|$)))", document)]
 
 
 def names(question: str, document: str) -> list[str]:
@@ -15,6 +19,19 @@ def names(question: str, document: str) -> list[str]:
   words = [w for w in re.findall(r"\b[A-Z][a-z]+\b", question) if re.search(rf"\b{w}\b", document)]
   first = re.match(r"\W*(\w+)", question)
   return [w for w in words if not first or w != first[1]] or words
+
+
+def fitting(question: str, document: str) -> list[tuple[int, int]]:
+  """The sentences that name what the question names, or all if hardly any do. Of too many, those that share its rarest words."""
+  spans, named = sentences(document), names(question, document)
+  near = [(a, b) for a, b in spans if any(re.search(rf"\b{n}\b", document[a:b]) for n in named)]
+  if len(near) < 4:  # an ordinary document may give its subject's name once and never again
+    near = spans
+  if len(near) > MOST:
+    bags = {s: {w[:5] for w in re.findall(r"\w+", document[slice(*s)].lower())} for s in near}
+    asked, often = {w[:5] for w in re.findall(r"\w+", question.lower())}, Counter(w for bag in bags.values() for w in bag)
+    near = sorted(sorted(near, key=lambda s: -sum(1 / often[w] for w in bags[s] & asked))[:MOST])
+  return near
 
 
 def message(question: str, found: list[str]) -> str:
@@ -27,8 +44,7 @@ def answers(task: dict, ask) -> list[dict]:
   """One answer for each question of a public task. `ask` takes a message and a temperature, like `writer.server`."""
   document, out = task["document"], []
   for question in task["questions"]:
-    named = names(question, document)
-    spans = [(a, b) for a, b in sentences(document) if any(re.search(rf"\b{n}\b", document[a:b]) for n in named)]
+    spans = fitting(question, document)
     value = ask(message(question, [document[a:b] for a, b in spans]), 0.0).strip().strip('."“”').strip() if spans else ""
     shows = [(a, b) for a, b in spans if value and re.search(rf"(?<!\w){re.escape(value)}(?!\w)", document[a:b])]
     span = shows[0] if shows else None

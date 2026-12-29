@@ -28,6 +28,14 @@ def _whole(value: str, text: str) -> bool:
   return re.search(r"(?<![\w.,$])" + re.escape(normal(value)) + r"(?![\w%])", normal(text)) is not None
 
 
+def supported(document: str, answer) -> bool:
+  """What code can check without knowing the right answer: every quote is real, and one of them shows the value."""
+  if not isinstance(answer, dict) or not isinstance(answer.get("value"), str) or not normal(answer["value"]) or not isinstance(answer.get("quotes"), list):
+    return False
+  quotes = answer["quotes"]
+  return 1 <= len(quotes) <= MOST_QUOTES and all(exact(document, x) for x in quotes) and any(_whole(answer["value"], x["text"]) for x in quotes)
+
+
 def question(document: str, q: Question, answer, declined: float) -> tuple[float, str]:
   """The points for one question and the reason."""
   if answer is None or (isinstance(answer, dict) and answer.get("declined") is True):
