@@ -1,7 +1,7 @@
 """Wording for the documents. A pack is used for one round, then published and never used again.
 
-The validator has any language model write a pack with `request`, and `problems` rejects a bad one by code. The model only words the
-sentences: the facts, the right answers and the scores never depend on it. The hash of the pack goes out before the round with the seed's."""
+`poq/writer.py` has a language model write a pack, and `problems` rejects a bad one by code. The model only words the sentences: the
+facts, the right answers and the scores never depend on it. The hash of the pack goes out before the round with the seed's."""
 from __future__ import annotations
 
 import hashlib
@@ -27,21 +27,36 @@ def digest(pack: dict) -> str:
   return hashlib.sha256(json.dumps(pack, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def request(says: int = 2, asks: int = 2, nots: int = 1) -> str:
-  """The message for the model that writes a pack."""
-  return (f"Write JSON with one entry for each fact below: {{fact: {{\"says\": [{says} sentences that state it], \"asks\": [{asks} questions that "
-          f"ask for it in other words], \"nots\": [{nots} sentence with a value of the same kind that is NOT the answer, because it was "
-          "refused, replaced or planned only]}}. Use {s} for the site and {v} for the value, each exactly once in says and nots, and only {s} in "
-          "asks. Vary the style. Do not reuse common contract phrases.\n" + "\n".join(f"{k}: {v}" for k, v in MEANS.items()))
-
-
 def _words(text: str) -> set[str]:
   return set(re.findall(r"[a-z]+", re.sub(r"\{[sv]\}", " ", text).lower()))
 
 
+def fault(kind: str, text) -> str | None:
+  """What is wrong with the form of one sentence or question."""
+  if not isinstance(text, str) or text.count("{s}") != 1 or text.count("{v}") != (kind != "asks") or re.search(r"[{}]", re.sub(r"\{[sv]\}", "", text)):
+    return "wrong places for site and value"
+  if not re.fullmatch(r"[^\n]{10,200}[?]" if kind == "asks" else r"[^\n]{15,200}[.]", text) or re.search(r"[.?!]\s", text):
+    return "not one full sentence" if kind != "asks" else "not one question"
+  if re.search(r"\d", text):
+    return "holds a number of its own"
+  if re.search(r"\$\{v\}|\{v\}\s?(?:%|percent|days?\b|dollars|racks?\b|s\b)", text, re.I):
+    return "repeats the unit"
+  return None
+
+
+def like(text: str, others) -> str | None:
+  """A sentence among the others that has nearly the same words."""
+  w = _words(text)
+  return next((y for y in others if len(w & _words(y)) / max(len(w | _words(y)), 1) > ALIKE), None)
+
+
+def sentences(packs) -> list[str]:
+  return [x for p in packs for f in p.values() for kind in ("says", "nots", "asks") for x in f[kind]]
+
+
 def problems(pack: dict, published: list[dict] = ()) -> list[str]:
   """Why a pack cannot be used; empty when it can. Meaning is not checked here: code cannot do that."""
-  out, seen = [], [(_words(x), x) for p in published for f in p.values() for kind in ("says", "nots", "asks") for x in f[kind]]
+  out, seen = [], sentences(published)
   for fact in MEANS:
     entry = pack.get(fact)
     if not isinstance(entry, dict) or any(not isinstance(entry.get(k), list) or not entry[k] for k in ("says", "asks", "nots")):
@@ -49,11 +64,7 @@ def problems(pack: dict, published: list[dict] = ()) -> list[str]:
       continue
     for kind in ("says", "nots", "asks"):
       for x in entry[kind]:
-        if not isinstance(x, str) or x.count("{s}") != 1 or x.count("{v}") != (kind != "asks") or re.search(r"[{}]", re.sub(r"\{[sv]\}", "", x)):
-          out.append(f"{fact}: wrong places for site and value: {x}")
-          continue
-        w = _words(x)
-        like = next((y for v, y in seen if len(w & v) / max(len(w | v), 1) > ALIKE), None)
-        if like:
-          out.append(f"{fact}: too close to a published sentence: {x}")
+        wrong = fault(kind, x) or ("too close to a published sentence" if like(x, seen) else None)
+        if wrong:
+          out.append(f"{fact}: {wrong}: {x}")
   return out

@@ -7,7 +7,7 @@ from poq import strategies as s
 from poq.score import _whole, exact, question, reply
 from poq.tasks import commitment, make
 from poq.weights import LEAST, Champion
-from poq.wording import MEANS, problems, request
+from poq.wording import MEANS, problems
 
 SEED = b"a secret of the validator"
 TASK = make(SEED, 1, "miner-a", NEW)
@@ -99,4 +99,3 @@ def test_wording_packs_are_checked():
   bad["fee"] = {"says": ["{s} costs money."], "asks": ["What about {v}?"], "nots": ["{s} {v} {x}"]}
   del bad["owner"]
   assert len(problems(bad)) == 4 and problems({}) == [f"{k}: incomplete" for k in MEANS]
-  assert all(k in request() for k in MEANS)

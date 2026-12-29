@@ -1,0 +1,12 @@
+{"notice":{"says":["Ending the {s} agreement takes {v} of notice."],"nots":["A notice period of {v} for {s} was proposed and refused."],"asks":["How many days of notice does ending the {s} agreement take?"]},
+"payment":{"says":["Bills for {s} must be paid within {v}."],"nots":["A payment time of {v} for {s} was proposed and refused."],"asks":["Within how many days must bills for {s} be paid?"]},
+"fee":{"says":["The yearly price of {s} is {v}."],"nots":["A yearly price of {v} for {s} was proposed and refused."],"asks":["What is the yearly price of {s}?"]},
+"deposit":{"says":["The refundable deposit for {s} is {v}."],"nots":["A refundable deposit of {v} for {s} was proposed and refused."],"asks":["What is the refundable deposit for {s}?"]},
+"owner":{"says":["The person who runs {s} now is {v}."],"nots":["The person who used to run {s} and has left is {v}."],"asks":["Who runs {s} now?"]},
+"reviewer":{"says":["The person who approved the security review of {s} is {v}."],"nots":["The person who was asked for the security review of {s} and declined is {v}."],"asks":["Who approved the security review of {s}?"]},
+"audit":{"says":["The latest inspection of {s} was on {v}."],"nots":["An inspection of {s} planned for {v} was cancelled."],"asks":["On what date was the latest inspection of {s}?"]},
+"expiry":{"says":["The lease of {s} ends on {v}."],"nots":["The lease of {s} was first due to end on {v}, before it was changed."],"asks":["On what date does the lease of {s} end?"]},
+"uptime":{"says":["The service at {s} worked {v} of the time."],"nots":["The service at {s} was meant to work {v} of the time and missed that target."],"asks":["What share of the time did the service at {s} work?"]},
+"discount":{"says":["The volume discount for {s} is {v}."],"nots":["A volume discount of {v} for {s} was proposed and refused."],"asks":["What is the volume discount for {s}?"]},
+"capacity":{"says":["The most that fits at {s} is {v}."],"nots":["A plan to enlarge {s} so that {v} would fit was dropped."],"asks":["What is the most that fits at {s}?"]},
+"installed":{"says":["Standing at {s} now are {v}."],"nots":["Last year {s} had {v} standing there, which has changed."],"asks":["How many racks stand at {s} now?"]}}
