@@ -1,0 +1,158 @@
+{
+ "notice": {
+  "says": [
+   "{s} requires {v}' notice to end the agreement.",
+   "For {s}, the termination of the agreement necessitates {v}' notice."
+  ],
+  "nots": [
+   "{s} stated that {v}' notice was insufficient for ending the agreement."
+  ],
+  "asks": [
+   "Could you remind me of the days of notice needed to end the {s} agreement?",
+   "Would you know how many days in advance we need to give for ending the {s} agreement?"
+  ]
+ },
+ "payment": {
+  "says": [
+   "The payment period for {s} is permitted to be {v}.",
+   "It has been agreed that the allowance for {s}'s bill payments is {v}."
+  ],
+  "nots": [
+   "The payment period of {v} for {s} is no longer in effect."
+  ],
+  "asks": [
+   "Within how many days must bills for {s} be settled after receiving the invoice?",
+   "How many days does {s} give to pay without incurring additional charges?"
+  ]
+ },
+ "deposit": {
+  "says": [
+   "The refundable deposit for {s} amounts to {v}.",
+   "{s} requires a refundable deposit of {v}."
+  ],
+  "nots": [
+   "{s} was asked for a refundable deposit of {v} which was turned down."
+  ],
+  "asks": [
+   "How much should be refunded as a deposit for {s}?",
+   "What dollar value represents the refundable deposit for {s}?"
+  ]
+ },
+ "reviewer": {
+  "says": [
+   "{v} gave the green light to {s}’s security review.",
+   "The approval for {s}’s security assessment was signed off by {v}."
+  ],
+  "nots": [
+   "{s} had planned for {v} to approve the security review but it never happened."
+  ],
+  "asks": [
+   "Who gave the final nod for the security review at {s}?",
+   "Can you tell me which individual oversaw the security review at {s}?"
+  ]
+ },
+ "uptime": {
+  "says": [
+   "During your stay at {s}, the service functioned {v} reliably.",
+   "During the monitoring period, the service functioned correctly {v} of the time at {s}."
+  ],
+  "nots": [
+   "{s} saw a request for {v} uptime, which was categorically refused."
+  ],
+  "asks": [
+   "During the latest maintenance period at {s}, what share of time did the service remain functional?",
+   "How much of the total uptime does the service at {s} represent as a percentage?"
+  ]
+ },
+ "discount": {
+  "says": [
+   "For {s}, the volume discount stands at {v}.",
+   "We offer a volume discount of {v} to {s}."
+  ],
+  "nots": [
+   "{s} requested a volume discount at {v}, which was turned down."
+  ],
+  "asks": [
+   "What discount does {s} offer for larger orders?",
+   "Can you tell me the volume discount percentage for {s} products?"
+  ]
+ },
+ "capacity": {
+  "says": [
+   "The highest number of racks that can be stored at {s} is {v}.",
+   "At {s}, the maximum capacity for racks is {v}."
+  ],
+  "nots": [
+   "Updates to {s} showed that {v} was the maximum capacity before, but now it's no longer valid."
+  ],
+  "asks": [
+   "If {s} were to expand, what is the maximum number of racks it could accommodate?",
+   "What is the theoretical limit for racks at {s}?"
+  ]
+ },
+ "installed": {
+  "says": [
+   "{s} now features exactly {v} standing there.",
+   "Currently, the count at {s} stands at {v}."
+  ],
+  "nots": [
+   "{s} planned for {v}, but that number never came to be."
+  ],
+  "asks": [
+   "How many racks are currently located at {s}?",
+   "Can you provide the current number of racks standing at {s}?"
+  ]
+ },
+ "fee": {
+  "says": [
+   "{s} comes with a yearly cost of {v}.",
+   "For {s}, the annual fee is {v}."
+  ],
+  "nots": [
+   "{s}'s yearly price was mistakenly set at {v} and has since been adjusted."
+  ],
+  "asks": [
+   "How much will it cost to use {s} for a full year?",
+   "Can you tell me how much I would pay annually for {s}?"
+  ]
+ },
+ "owner": {
+  "says": [
+   "{v} is the one managing {s} now.",
+   "Now, {s} is run by {v}."
+  ],
+  "nots": [
+   "{v} doesn't hold the value for {s} anymore."
+  ],
+  "asks": [
+   "Who is in charge of {s} currently?",
+   "Can you tell me who manages {s} at the moment?"
+  ]
+ },
+ "audit": {
+  "says": [
+   "On {v}, that was the date of {s}'s last inspection.",
+   "The latest check-up for {s} took place on {v}."
+  ],
+  "nots": [
+   "{s}'s request for {v} as the latest inspection date was denied."
+  ],
+  "asks": [
+   "When did we last check {s} thoroughly?",
+   "Could you remind me of the date when the most recent inspection was completed for {s}?"
+  ]
+ },
+ "expiry": {
+  "says": [
+   "The lease for {s} will conclude on {v}.",
+   "Come {v}, the lease with {s} comes to an end."
+  ],
+  "nots": [
+   "{s} thought the lease would end on {v}, but now it's different."
+  ],
+  "asks": [
+   "Can you tell me the final date when the lease of {s} will expire?",
+   "What is the termination date for the lease agreement on {s}?"
+  ]
+ }
+}
