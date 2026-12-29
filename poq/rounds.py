@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -10,14 +9,13 @@ from bittensor.http_auth import AuthError
 
 from .net import Peer, Reply, ask_all, check, question
 from .score import reply as score
-from .tasks import commitment, make
+from .tasks import commitment, make, mixed
 from .weights import Champion
 
 
-async def play(wallet, validator: str, number: int, peers: list[Peer | str], pack: dict, wait: float = 60, local: bool = False, seed: bytes | None = None) -> dict:
-  """Asks and scores every registered miner. `peers` is in order of registration; a miner without an address is its hotkey alone."""
-  seed = seed or os.urandom(32)
-  promise = commitment(seed, pack)
+async def play(wallet, validator: str, number: int, peers: list[Peer | str], pack: dict, secret: bytes, block: int, beacon: str, wait: float = 60, local: bool = False) -> dict:
+  """Asks and scores every registered miner. `block` holds the promise and `beacon` is the hash that came after it (see `anchor`). `peers` is in order of registration; a miner without an address is its hotkey alone."""
+  seed, promise = mixed(secret, beacon), commitment(secret, pack)
   hotkeys = [p.hotkey if isinstance(p, Peer) else p for p in peers]
   tasks = {h: make(seed, number, h, pack) for h in hotkeys}
   replies = await ask_all(wallet, {p: question(tasks[p.hotkey].public(), number, promise) for p in peers if isinstance(p, Peer)}, wait, local)
@@ -25,7 +23,7 @@ async def play(wallet, validator: str, number: int, peers: list[Peer | str], pac
   for h in hotkeys:
     r = replies.get(h) or Reply(error="no address published")
     miners[h] = {"score": score(tasks[h], r.answers())[0]} | ({"error": r.error} if r.error else {"reply": r.body, "signed": r.signed})
-  return {"round": number, "validator": validator, "commitment": promise, "seed": seed.hex(), "pack": pack, "miners": miners}
+  return {"round": number, "validator": validator, "commitment": promise, "block": block, "beacon": beacon, "secret": secret.hex(), "pack": pack, "miners": miners}
 
 
 def save(record: dict, folder: str | Path) -> Path:
@@ -50,11 +48,11 @@ def board(records: list[dict]) -> Champion:
 
 
 def faults(record: dict) -> list[str]:
-  """What is wrong with a published round. Rebuilds every task from the seed, checks every signature and scores every reply again."""
-  seed, pack, out = bytes.fromhex(record["seed"]), record["pack"], []
-  promise = commitment(seed, pack)
+  """What is wrong with a published round, without asking the chain (`anchor` does that). Rebuilds every task from the seed, checks every signature and scores every reply again."""
+  secret, pack, out = bytes.fromhex(record["secret"]), record["pack"], []
+  seed, promise = mixed(secret, record["beacon"]), commitment(secret, pack)
   if promise != record["commitment"]:
-    out.append("the seed and the wording do not match the commitment")
+    out.append("the secret and the wording do not match the commitment")
   for h, m in record["miners"].items():
     task, reply = make(seed, record["round"], h, pack), Reply(m.get("reply", ""), m.get("signed"), m.get("error", ""))
     if not reply.error:

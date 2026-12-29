@@ -72,7 +72,7 @@ def miner(name="Good", answers=right, allowed=(VALIDATOR.ss58_address,)):
 
 
 def play(peers, number=1, wait=5.0, seed=b"s" * 32):
-  return asyncio.run(rounds.play(VALIDATOR, VALIDATOR.ss58_address, number, peers, PACK, wait, True, seed))
+  return asyncio.run(rounds.play(VALIDATOR, VALIDATOR.ss58_address, number, peers, PACK, seed, 5, "0x" + "ab" * 32, wait, True))
 
 
 def post(port: int, body: bytes, headers: dict) -> tuple[int, dict, bytes]:
@@ -109,11 +109,12 @@ def test_a_changed_record_is_found():
     return " ".join(rounds.faults(r))
   assert "score does not follow" in changed(lambda r: r["miners"][good].update(score=0.1))
   assert "signature does not verify" in changed(lambda r: r["miners"][good].update(reply=r["miners"][good]["reply"] + " "))
-  assert "do not match the commitment" in changed(lambda r: r.update(seed="00" * 32))
+  assert "do not match the commitment" in changed(lambda r: r.update(secret="00" * 32))
+  assert "signature does not verify" in changed(lambda r: r.update(beacon="0x" + "cd" * 32))
 
-  def other_seed(r):  # a validator that swaps the seed and the commitment together
-    r.update(seed="00" * 32, commitment=rounds.commitment(bytes(32), PACK))
-  assert "signature does not verify" in changed(other_seed)
+  def other_secret(r):  # a validator that swaps the secret and the commitment together
+    r.update(secret="00" * 32, commitment=rounds.commitment(bytes(32), PACK))
+  assert "signature does not verify" in changed(other_secret)
 
 
 def test_one_bad_miner_never_stops_the_round():

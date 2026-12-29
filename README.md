@@ -26,7 +26,7 @@ validator                                   miners
    | 5. score -> set weights on chain          |
 ```
 
-**Query.** Each round a secret seed and a fresh wording pack make a document, questions and hidden answers. Every miner gets the same sentences and the same questions, with its own facts inside: other fees, dates, names, and other gaps. The validator publishes one hash of the seed and the wording before the round, and both after it, so anyone can rebuild the tasks and check the scores.
+**Query.** Each round a seed and a fresh wording pack make a document, questions and hidden answers. Every miner gets the same sentences and the same questions, with its own facts inside: other fees, dates, names, and other gaps. The validator posts one hash of its secret and the wording on the chain before the round, and publishes both after it, so anyone can rebuild the tasks and check the scores.
 
 **Wording.** A language model on the validator's side words the sentences (`poq/writer.py`), and code checks them (`poq/wording.py`): the site and the value stand where they should, and no sentence is close to a published one. Code cannot judge meaning, so a reader model must then pick the right value out of four that look alike. Sentences it cannot answer from are thrown away. Facts come in pairs with the same kind of value, such as days of notice and days to pay, so the look of a value does not give the answer away. The model never decides a fact, an answer or a score. A pack is used for one round.
 
@@ -47,29 +47,37 @@ validator                                   miners
 
 Questions and answers are plain web requests signed with each side's hotkey (`poq/net.py`, using `bittensor.http_auth`). A miner answers only hotkeys with a validator permit, and a question seen by someone else cannot be sent again.
 
-The miner signs its answer together with the hash of the question, and the question holds the round's commitment. So once a round is published, with its seed, wording and signed answers, anyone can check it:
+The miner signs its answer together with the hash of the question, and the question holds the round's commitment. So once a round is published, with its secret, wording and signed answers, anyone can check it:
 
 ```bash
 python -m poq.rounds rounds/
 ```
 
-This builds every task again from the seed, checks every signature, scores every answer again and names the champion. If a validator changes a score, an answer or the seed afterwards, the check finds it. The published rounds are also the validator's only memory, so its standing can be recomputed from them.
+This builds every task again from the seed, checks every signature, scores every answer again and names the champion. If a validator changes a score, an answer or its secret afterwards, the check finds it. The published rounds are also the validator's only memory, so its standing can be recomputed from them.
+
+**The validator cannot pick a seed either.** If it could, it might try many and keep one that suits a friend. So the seed is its secret mixed with the hash of a block made three blocks after the promise reached the chain (`poq/anchor.py`). When the validator learns what its secret leads to, it is too late to choose another. The promise is signed by the hotkey, costs nothing, and can be checked by anyone:
+
+```bash
+python -m poq.anchor rounds/ --network test --netuid N
+```
+
+This reads every block from the first promise to the last. It finds a promise that was made twice, never made, or dropped because its seed was not liked. In a test on the local chain, a validator that dropped one promise and made another was found.
 
 A miner that is slow, offline or sends nonsense gets the lowest score for that round and never holds up the others.
 
 ## On a local chain
 
-`python -m experiments.localnet 24` registers a subnet, a validator and seven miners on a local chain with the release that the public test network runs (v603). Everything is real except the honest miners' skill, which is simulated. The table is one run of 24 rounds; a second run paid the same miner:
+`python -m experiments.localnet 22` registers a subnet, a validator and seven miners on a local chain with the release that the public test network runs (v603). Everything is real except the honest miners' skill, which is simulated. The table is one run of 22 rounds:
 
 | Miner, in order of registration | Mean score | Share of the miner reward on the chain |
 |---|---|---|
 | Declines everything | 0.00 | 0% |
 | Invents quotes | -0.12 | 0% |
 | Quotes the whole document | 0.27 | 0% |
-| Copies the strongest miner | -0.27 | 0% |
+| Copies the strongest miner | -0.23 | 0% |
 | Registered, but offline | -0.50 | 0% |
 | Weak (70% right) | 0.61 | 0% |
-| Strong (95% right) | 0.96 | 100% |
+| Strong (95% right) | 0.95 | 100% |
 
 The real miner command with the 7B model behind it also ran for two rounds on this chain and scored 0.81 in each.
 
@@ -126,7 +134,8 @@ These are few rounds with one small model, which also wrote and proofread the fi
 
 ## Limits
 
-- **A validator can still say that a miner did not reply.** A signature proves what was answered, not that nothing was. It also picks its own seed, so it could try many and keep one that suits a friend. Mixing in a block hash that comes after the commitment would close that; it is not built yet.
+- **A validator can still say that a miner did not reply.** A signature proves what was answered, not that nothing was. Several validators would make this visible, since each keeps its own rounds.
+- **The maker of a block has some say in its hash.** A validator that also makes that block, or works with whoever does, could still influence a seed. Promises made before the first published round are not checked.
 
 - **Small improvements are slow to win.** At 90% right against 85%, the better miner became champion in 8 of 20 runs within 300 rounds; at 88%, in none. More questions per round would help.
 - **One miner takes the whole reward.** That removes the gain from copies, and it also leaves nothing for honest miners in second place.
@@ -180,7 +189,7 @@ The miner uses the model named by the same `POQ_MODEL_` settings. The validator 
 
 ```bash
 docker run --rm -p 127.0.0.1:9944:9944 ghcr.io/raofoundation/subtensor-localnet:v603
-python -m experiments.localnet 24
+python -m experiments.localnet 22
 ```
 
 ## Background

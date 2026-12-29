@@ -16,12 +16,13 @@ from types import SimpleNamespace
 import bittensor as bt
 from bittensor.sp_core import Keypair
 
-from poq import node, rounds
+from poq import anchor, node, rounds
 from poq.strategies import learned, quote
 from poq.tasks import Question, Task
 from poq.wording import load
 
 PACK = load("wording/model_1.json")
+URL = "ws://127.0.0.1:9944"
 LAST: dict = {}  # what the strongest miner answered last, for the one that copies
 
 
@@ -109,6 +110,11 @@ async def main(count: int) -> None:
       print(f"{name:18}{sum(r['miners'][h]['score'] for r in records) / len(records):11.2f}{meta.by_hotkey(h).incentive:33.0%}   {records[-1]['miners'][h].get('error', '')}")
     again = rounds.load(folder)
     print(f"\n{len(again)} published rounds checked again from their files: {sum(bool(rounds.faults(r)) for r in again)} with faults; {folder}")
+    print("faults found on the chain:", await anchor.faults(URL, netuid, again) or "none")
+    # the validator now cheats: it makes a promise, does not like the block hash, and makes another
+    await anchor.post(client, owner, netuid, anchor.text(netuid, count, "0" * 64))
+    await node.round_once(client, owner, netuid, folder, PACK, records, 5, True)
+    print("after a dropped promise:", await anchor.faults(URL, netuid, records))
     for t in tasks:
       t.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)

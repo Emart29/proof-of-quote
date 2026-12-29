@@ -12,7 +12,8 @@ from pathlib import Path
 
 import bittensor as bt
 
-from . import miner, net, rounds, wording, writer
+from . import anchor, miner, net, rounds, wording, writer
+from .tasks import commitment
 
 CALL = 60  # seconds that one call to the chain may take
 
@@ -85,10 +86,12 @@ def fresh(packs: list[dict], records: list[dict]) -> dict | None:
 
 
 async def round_once(client, wallet, netuid: int, folder: str | Path, pack: dict, records: list[dict], wait: float = 60, local: bool = False) -> dict:
-  """Plays one round, publishes its record in `folder` and sets the weights that follow from all rounds so far."""
+  """Makes a promise on the chain, plays one round, publishes its record in `folder` and sets the weights that follow from all rounds so far."""
   me, meta = bt.resolve_signer(wallet, role="hotkey").ss58_address, await subnet(client, netuid)
   number = records[-1]["round"] + 1 if records else 0
-  record = await rounds.play(wallet, me, number, peers(meta, me), pack, wait, local)
+  secret, pack = anchor.secret(folder, number, pack)
+  block = await anchor.post(client, wallet, netuid, anchor.text(netuid, number, commitment(secret, pack)))
+  record = await rounds.play(wallet, me, number, peers(meta, me), pack, secret, block, await anchor.beacon(client, block), wait, local)
   rounds.save(record, folder)
   records.append(record)
   champion = rounds.board(records).champion

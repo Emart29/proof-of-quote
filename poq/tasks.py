@@ -1,8 +1,9 @@
 """Makes a round's document, questions and hidden answers from a secret seed and an unpublished wording pack.
 
 Every miner gets the same document with its own facts: same sentences and questions, other values and other gaps. Copying an answer
-from another miner therefore gives a wrong value, while the difficulty stays equal. The validator publishes one hash of the seed and
-the pack before the round, and both after it, so anyone can rebuild the tasks and check the scores."""
+from another miner therefore gives a wrong value, while the difficulty stays equal. The seed is a secret mixed with a later
+block's hash. The validator publishes one hash of the secret and the pack before that block, and both after the round, so anyone can
+rebuild the tasks and check the scores."""
 from __future__ import annotations
 
 import hashlib
@@ -45,8 +46,13 @@ class Task:
     return {"document": self.document, "questions": [q.text for q in self.questions]}
 
 
-def commitment(seed: bytes, pack: dict) -> str:
-  return hashlib.sha256(b"proof-of-quote" + seed + digest(pack).encode()).hexdigest()
+def commitment(secret: bytes, pack: dict) -> str:
+  return hashlib.sha256(b"proof-of-quote" + secret + digest(pack).encode()).hexdigest()
+
+
+def mixed(secret: bytes, beacon: str) -> bytes:
+  """The round's seed: the validator's secret and the hash of a block made after the validator had committed to that secret."""
+  return hashlib.sha256(b"proof-of-quote seed" + secret + bytes.fromhex(beacon.removeprefix("0x"))).digest()
 
 
 def _random(seed: bytes, *parts) -> random.Random:
