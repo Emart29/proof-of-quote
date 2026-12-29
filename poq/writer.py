@@ -54,7 +54,7 @@ def request(fact: str, kind: str, count: int, rng: random.Random) -> str:
     what = (f"sentences that state this fact about a site: {MEANS[fact]}" if kind == "says" else
             f"sentences about this fact: {MEANS[fact]}. Each must give a value that {rng.choice(MISSED)}, and must make plain that it is not the value that holds now")
     what += f". Write {{s}} where the name of the site goes, a place such as Norley, and {{v}} where the value goes, each once in each sentence. The value already carries its unit, for example \"{example}\", so do not add one, and do not add an s after {{v}}. Use no other numbers"
-  return f"Write {count} different {what}. Write in the style of {rng.choice(STYLES)}, in clear everyday words that say exactly this and nothing vague, each built differently from the others. One full sentence per line and nothing else: no numbering, no quotation marks."
+  return f"Write {count} different {what}. Write in the style of {rng.choice(STYLES)}, in clear everyday words that say exactly this and nothing vague, each built differently from the others. Do not invent anything else about the site, such as memberships, rentals or guests. One full sentence per line and nothing else: no numbering, no quotation marks."
 
 
 def lines(reply: str) -> list[str]:
@@ -73,17 +73,18 @@ def understood(read: Ask, entry: dict[str, str], other: dict[str, str], fact: st
           other["says"].replace("{v}", values[2]), other["nots"].replace("{v}", values[3])]
   rng.shuffle(text)
   reply = read(("\n".join(text) + "\n\n" + entry["asks"] + "\nAnswer with the value only.").replace("{s}", "Norley"), 0.0)
-  bare = [re.sub(r"^\$|%$| (?:days|racks)$", "", v) for v in values]  # a reader may leave the unit out
-  found = [re.search(rf"(?<![\d.,]){re.escape(v)}(?![\d]|[.,]\d)", reply) is not None for v in bare]
+  bare = [re.sub(r"^\$|,|%$| (?:days|racks)$", "", v) for v in values]  # a reader may leave out the unit and the comma
+  found = [re.search(rf"(?<![\d.]){re.escape(v)}(?!\d|[.]\d)", re.sub(r"(?<=\d),(?=\d)", "", reply)) is not None for v in bare]
   return found == [True, False, False, False]
 
 
-def write(ask: Ask, read: Ask, published: list[dict], seed: int, tries: int = 12, log=lambda *a: None) -> dict:
-  """A pack that passes every check. Raises when the model cannot supply one."""
+def write(ask: Ask, read: Ask, published: list[dict], seed: int, tries: int = 12, log=lambda *a: None, begun: dict | None = None, keep=lambda pack: None) -> dict:
+  """A pack that passes every check. Raises when the model cannot supply one. `begun` is an unfinished pack to go on from, `keep` saves it."""
   rng, seen = random.Random(seed), sentences(published)
   helper = published[-1] if published else None
-  pack, count = {}, {"form": 0, "too close": 0, "unclear": 0, "kept": 0}
-  for fact in MEANS:
+  pack, count = dict(begun or {}), {"form": 0, "too close": 0, "unclear": 0, "kept": 0}
+  seen += sentences([pack])
+  for fact in [f for f in MEANS if f not in pack]:
     good = {k: [] for k in NEED}
     for turn in range(tries):
       short = [k for k in NEED if len(good[k]) < NEED[k]]
@@ -92,7 +93,7 @@ def write(ask: Ask, read: Ask, published: list[dict], seed: int, tries: int = 12
       fresh = {k: [] for k in NEED}
       for kind in short:
         for x in lines(ask(request(fact, kind, NEED[kind] + 2, rng), 0.9)):
-          if fault(kind, x):
+          if fault(kind, x) or "Norley" in x:
             count["form"] += 1
           elif like(x, seen):
             count["too close"] += 1
@@ -115,6 +116,7 @@ def write(ask: Ask, read: Ask, published: list[dict], seed: int, tries: int = 12
     if any(len(good[k]) < NEED[k] for k in NEED):
       raise RuntimeError(f"no usable wording for {fact} after {tries} tries: {good}")
     pack[fact] = good
+    keep(pack)
     log("done", fact, good)
   # last, the finished sentences together, as a miner meets them
   for fact in MEANS:
@@ -135,7 +137,10 @@ if __name__ == "__main__":
   if len(sys.argv) < 2 or not os.environ.get("POQ_MODEL_URL"):
     sys.exit(__doc__)
   ask = server(os.environ["POQ_MODEL_URL"], os.environ.get("POQ_MODEL", "default"), os.environ.get("POQ_MODEL_KEY", ""))
-  start = time.time()
-  pack = write(ask, ask, [load(p) for p in sys.argv[2:]], seed=random.SystemRandom().randrange(2 ** 32), log=lambda *a: print(*a, flush=True))
-  Path(sys.argv[1]).write_text(json.dumps(pack, indent=1, ensure_ascii=False), encoding="utf-8")
-  print("saved", sys.argv[1], "in", round(time.time() - start), "s")
+  start, out, part = time.time(), Path(sys.argv[1]), Path(sys.argv[1] + ".part")
+  save = lambda path, pack: path.write_text(json.dumps(pack, indent=1, ensure_ascii=False), encoding="utf-8")
+  pack = write(ask, ask, [load(p) for p in sys.argv[2:]], seed=random.SystemRandom().randrange(2 ** 32), log=lambda *a: print(*a, flush=True),
+               begun=load(part) if part.exists() else None, keep=lambda pack: save(part, pack))
+  save(out, pack)
+  part.unlink()
+  print("saved", out, "in", round(time.time() - start), "s")

@@ -46,6 +46,13 @@ def test_writes_a_pack_that_passes_and_drops_bad_lines():
   assert all(len(pack[f][k]) == n for f in MEANS for k, n in writer.NEED.items())
 
 
+def test_goes_on_from_an_unfinished_pack():
+  kept = []
+  begun = {f: GOOD[f] for f in list(MEANS)[:10]}
+  assert set(writer.write(author(), reader(), [], seed=4, begun=begun, keep=lambda p: kept.append(len(p)))) == set(MEANS)
+  assert kept == [11, 12]
+
+
 def test_published_or_unclear_wording_is_not_used():
   with pytest.raises(RuntimeError, match="notice"):
     writer.write(author(), reader(), [GOOD], seed=4, tries=2)
@@ -65,7 +72,7 @@ def test_reader_must_not_name_a_wrong_value_as_well():
   every = " or ".join(writer.VALUES["fee"])
   assert not writer.understood(lambda m, t: every, entry, other, "fee", random.Random(1))
   right = lambda cut: lambda m, t: cut(re.search(r"yearly price of Norley is (\S+)[.]", m)[1])
-  assert writer.understood(right(str), entry, other, "fee", random.Random(1)) and writer.understood(right(lambda v: v.strip("$")), entry, other, "fee", random.Random(1))
+  assert writer.understood(right(str), entry, other, "fee", random.Random(1)) and writer.understood(right(lambda v: v.strip("$").replace(",", "")), entry, other, "fee", random.Random(1))
   assert not writer.understood(right(lambda v: v + "0"), entry, other, "fee", random.Random(1))
 
 
