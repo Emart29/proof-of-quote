@@ -35,5 +35,7 @@ def answers(task: dict, ask) -> list[dict]:
     if len(shows) > 1:  # the same value for two facts, such as one person in two roles
       picked = re.search(r"\d+", ask("\n".join(f"{n}. {document[a:b]}" for n, (a, b) in enumerate(shows, 1)) + f"\n\nQuestion: {question}\nWhich line answers it? Reply with its number only.", 0.0))
       span = shows[int(picked[0]) - 1] if picked and 1 <= int(picked[0]) <= len(shows) else span
+    if span and re.fullmatch(r"[\d,]+", value):  # the model left the unit out; take it from the sentence
+      value = re.search(rf"(?<!\w){re.escape(value)}(?: (?:days|racks)\b)?", document[slice(*span)])[0]
     out.append({"value": value, "quotes": [quote(document, *span)]} if span and value.lower() != "not stated" else {"declined": True})
   return out

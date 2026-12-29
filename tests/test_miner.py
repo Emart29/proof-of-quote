@@ -32,3 +32,8 @@ def test_one_person_in_two_roles_gets_the_right_quote():
   text = "Ada Obi runs Garston. Garston had its review approved by Ada Obi."
   reply_to = lambda m, t: "2" if "number only" in m else "Ada Obi"
   assert miner.answers({"document": text, "questions": ["Who approved the review of Garston?"]}, reply_to)[0]["quotes"][0]["text"] == text[22:]
+
+
+def test_a_unit_that_the_model_leaves_out_is_taken_from_the_sentence():
+  got = miner.answers({"document": "At Ivel the count is 176 racks.", "questions": ["How many racks stand at Ivel?"]}, lambda m, t: "176")
+  assert got[0]["value"] == "176 racks"
