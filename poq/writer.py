@@ -89,53 +89,64 @@ def write(ask: Ask, read: Ask, published: list[dict], seed: int, tries: int = 12
   rng, seen = random.Random(seed), sentences([*published, PLAIN])
   pack, count = dict(begun or {}), {"form": 0, "too close": 0, "unclear": 0, "kept": 0}
   seen += sentences([pack])
-  for fact in [f for f in MEANS if f not in pack]:
-    good = {k: [] for k in NEED}
-    for turn in range(tries):
-      short = [k for k in NEED if len(good[k]) < NEED[k]]
-      if not short:
-        break
-      fresh = {k: [] for k in NEED}
-      for kind in short:
-        for x in lines(ask(request(fact, kind, NEED[kind] + 2, rng), 0.9), fact):
-          if fault(kind, x):
-            count["form"] += 1
-            log("form", fact, kind, fault(kind, x), "|", x)
-          elif like(x, seen):
-            count["too close"] += 1
-          else:
-            fresh[kind].append(x)
-      other = PLAIN[PAIRS[fact]]
-      base = {k: (good[k] or [None])[0] or PLAIN[fact][k][0] for k in NEED}
-      for kind in short:
-        for x in fresh[kind]:
-          if len(good[kind]) == NEED[kind]:
-            break
-          # every new sentence is read next to plain ones, so that a failure is its own
-          if all(understood(read, base | {kind: x}, {k: other[k][0] for k in NEED}, fact, rng) for _ in range(2)):
-            good[kind].append(x)
-            seen.append(x)
-            count["kept"] += 1
-          else:
-            count["unclear"] += 1
-            log("unclear", fact, kind, x)
-    if any(len(good[k]) < NEED[k] for k in NEED):
-      raise RuntimeError(f"no usable wording for {fact} after {tries} tries: {good}")
-    pack[fact] = good
-    keep(pack)
-    log("done", fact, good)
-  # last, the finished sentences together, as a miner meets them
-  for fact in MEANS:
-    for n, x in enumerate(pack[fact]["asks"]):
-      for says in pack[fact]["says"]:
-        if not understood(read, {"says": says, "nots": pack[fact]["nots"][0], "asks": x}, {k: pack[PAIRS[fact]][k][-1] for k in NEED}, fact, rng):
-          raise RuntimeError(f"unclear together: {says} | {x}")
+  passed = set()
+  for _ in range(6):
+    for fact in [f for f in MEANS if f not in pack]:
+      good = {k: [] for k in NEED}
+      for turn in range(tries):
+        short = [k for k in NEED if len(good[k]) < NEED[k]]
+        if not short:
+          break
+        fresh = {k: [] for k in NEED}
+        for kind in short:
+          for x in lines(ask(request(fact, kind, NEED[kind] + 2, rng), 0.9), fact):
+            if fault(kind, x):
+              count["form"] += 1
+              log("form", fact, kind, fault(kind, x), "|", x)
+            elif like(x, seen):
+              count["too close"] += 1
+            else:
+              fresh[kind].append(x)
+        other = PLAIN[PAIRS[fact]]
+        base = {k: (good[k] or [None])[0] or PLAIN[fact][k][0] for k in NEED}
+        for kind in short:
+          for x in fresh[kind]:
+            if len(good[kind]) == NEED[kind]:
+              break
+            # every new sentence is read next to plain ones, so that a failure is its own
+            if all(understood(read, base | {kind: x}, {k: other[k][0] for k in NEED}, fact, rng) for _ in range(2)):
+              good[kind].append(x)
+              seen.append(x)
+              count["kept"] += 1
+            else:
+              count["unclear"] += 1
+              log("unclear", fact, kind, x)
+      if any(len(good[k]) < NEED[k] for k in NEED):
+        raise RuntimeError(f"no usable wording for {fact} after {tries} tries: {good}")
+      pack[fact] = good
+      keep(pack)
+      log("done", fact, good)
+    # the finished sentences together, as a miner meets them; a fact that is unclear there is written again, with other words
+    for fact in [f for f in MEANS if f not in passed]:
+      unclear = next(((says, x) for x in pack[fact]["asks"] for says in pack[fact]["says"] if not understood(
+        read, {"says": says, "nots": pack[fact]["nots"][0], "asks": x}, {k: pack[PAIRS[fact]][k][-1] for k in NEED}, fact, rng)), None) if PAIRS[fact] in pack else ("", "")
+      if unclear:
+        log("unclear together", fact, *unclear)
+        passed.discard(PAIRS[fact])
+        if unclear != ("", ""):
+          del pack[fact]
+          keep(pack)
+      else:
+        passed.add(fact)
+    if len(passed) == len(MEANS):
+      break
+  else:
+    raise RuntimeError(f"still unclear together: {[f for f in MEANS if f not in passed]}")
   wrong = problems(pack, published)
   if wrong:
     raise RuntimeError("; ".join(wrong))
   log("sentences", count)
   return pack
-
 
 
 if __name__ == "__main__":

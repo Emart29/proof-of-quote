@@ -53,6 +53,14 @@ def test_goes_on_from_an_unfinished_pack():
   assert kept == [11, 12]
 
 
+def test_writes_only_the_fact_again_that_is_unclear_beside_the_others():
+  kept = []
+  begun = GOOD | {"uptime": writer.PLAIN["uptime"] | {"asks": ["Is {s} any good these days?", "How well did {s} do lately?"]}}
+  pack = writer.write(author(), reader(), [], seed=4, begun=begun, keep=lambda p: kept.append(len(p)))
+  assert set(pack) == set(MEANS) and kept[0] == 11 and pack["uptime"]["asks"] != begun["uptime"]["asks"]
+  assert all(pack[f] == GOOD[f] for f in MEANS if f != "uptime")
+
+
 def test_published_or_unclear_wording_is_not_used():
   with pytest.raises(RuntimeError, match="notice"):
     writer.write(author(), reader(), [GOOD], seed=4, tries=2)
