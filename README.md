@@ -4,7 +4,7 @@ A Bittensor subnet for answers you can check. Miners answer questions about a se
 
 Built for the 2026 Bittensor Global Hackathon, Track 1: Build a Subnet.
 
-> **Status (Dec 29, 2026): core written, not on a chain yet.** The task maker, the step where a model writes the wording, the scorer, the weights, a model-backed miner and the cheating experiments run and are tested. Still to come: the network layer, local-chain tests and testnet registration.
+> **Status (Dec 29, 2026): runs on a local Bittensor chain, not on the public test network yet.** A validator and miners find each other through the chain, exchange signed questions and answers, and the weights are set. Still to come: testnet registration, the demo API and the video.
 
 ## The problem
 
@@ -42,6 +42,38 @@ validator                                   miners
 | Wrong value, an invented quote, or a quote that does not show the value | -0.5 |
 
 **Reward.** One miner is paid: the champion. A challenger takes its place only by being better, proved over the rounds both have played (up to 300), with more proof asked when there are more challengers. Among equals, the one that registered first stays. A mean below 0.2 earns nothing.
+
+## Signed, and open to checking
+
+Questions and answers are plain web requests signed with each side's hotkey (`poq/net.py`, using `bittensor.http_auth`). A miner answers only hotkeys with a validator permit, and a question seen by someone else cannot be sent again.
+
+The miner signs its answer together with the hash of the question, and the question holds the round's commitment. So once a round is published, with its seed, wording and signed answers, anyone can check it:
+
+```bash
+python -m poq.rounds rounds/
+```
+
+This builds every task again from the seed, checks every signature, scores every answer again and names the champion. If a validator changes a score, an answer or the seed afterwards, the check finds it. The published rounds are also the validator's only memory, so its standing can be recomputed from them.
+
+A miner that is slow, offline or sends nonsense gets the lowest score for that round and never holds up the others.
+
+## On a local chain
+
+`python -m experiments.localnet 24` registers a subnet, a validator and seven miners on a local chain with the release that the public test network runs (v603). Everything is real except the honest miners' skill, which is simulated. The table is one run of 24 rounds; a second run paid the same miner:
+
+| Miner, in order of registration | Mean score | Share of the miner reward on the chain |
+|---|---|---|
+| Declines everything | 0.00 | 0% |
+| Invents quotes | -0.12 | 0% |
+| Quotes the whole document | 0.27 | 0% |
+| Copies the strongest miner | -0.27 | 0% |
+| Registered, but offline | -0.50 | 0% |
+| Weak (70% right) | 0.61 | 0% |
+| Strong (95% right) | 0.96 | 100% |
+
+The real miner command with the 7B model behind it also ran for two rounds on this chain and scored 0.81 in each.
+
+The two that change quotes are given the right values and know when to decline, so they score higher than a real cheat would.
 
 ## Does cheating pay?
 
@@ -94,6 +126,8 @@ These are few rounds with one small model, which also wrote and proofread the fi
 
 ## Limits
 
+- **A validator can still say that a miner did not reply.** A signature proves what was answered, not that nothing was. It also picks its own seed, so it could try many and keep one that suits a friend. Mixing in a block hash that comes after the commitment would close that; it is not built yet.
+
 - **Small improvements are slow to win.** At 90% right against 85%, the better miner became champion in 8 of 20 runs within 300 rounds; at 88%, in none. More questions per round would help.
 - **One miner takes the whole reward.** That removes the gain from copies, and it also leaves nothing for honest miners in second place.
 - **Wording from a small model is plain, and sometimes awkward.** Code without a model does better on it (0.09) than on the pack written by hand (-0.20). A few questions are unclear although the reader answered them, such as asking for the "theoretical limit for racks". A stronger writer, or a different model as the reader, has not been tried.
@@ -112,16 +146,16 @@ The demand-side demo for the final submission: a small API that sends a question
 | When | Step |
 |---|---|
 | Dec 2026 | Design, task maker, wording written by a model, scorer, weights, model-backed miner, cheating experiments (done) |
-| Jan 3–8 | Miner and validator over signed web requests (`bittensor.http_auth`, SDK 11) |
-| Jan 8–12 | Local chain: honest vs. cheating miners experiment |
+| Dec 2026 | Miner and validator over signed web requests (`bittensor.http_auth`, SDK 11); honest and cheating miners on a local chain (done) |
 | Jan 12–16 | Testnet registration (NetUID), demo API, documentation |
 | Jan 19 | Final submission: repository, NetUID, demo video, pitch |
 
 ## Run it
 
-The core needs only Python 3.11; the tests need pytest.
+The core needs only Python 3.11. The network layer needs `requirements.txt`, and the tests need pytest.
 
 ```bash
+pip install -r requirements.txt pytest
 python -m pytest -q
 python -m experiments.cheaters 300 6
 python -m experiments.attacks
@@ -133,6 +167,20 @@ To write a wording pack and test it, name any server that speaks the OpenAI chat
 export POQ_MODEL_URL=http://127.0.0.1:8123/v1 POQ_MODEL=qwen2.5-7b-instruct
 python -m poq.writer new.json wording/used_1.json wording/used_2.json wording/model_1.json
 python -m experiments.pack new.json 10 wording/used_1.json wording/used_2.json wording/model_1.json
+```
+
+To run a node on a subnet, with a registered hotkey:
+
+```bash
+python -m poq.node miner --network test --netuid N --wallet W --hotkey H --ip PUBLIC_IP --port 8091
+python -m poq.node validator --network test --netuid N --wallet W --hotkey H --packs packs/ --rounds rounds/
+```
+
+The miner uses the model named by the same `POQ_MODEL_` settings. The validator needs a new wording pack for every round and waits when there is none. For the local-chain experiment, start the chain first:
+
+```bash
+docker run --rm -p 127.0.0.1:9944:9944 ghcr.io/raofoundation/subtensor-localnet:v603
+python -m experiments.localnet 24
 ```
 
 ## Background
