@@ -4,14 +4,9 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from .strategies import quote
+from .strategies import quote, sentences
 
 MOST = 24  # sentences shown to the model for one question
-
-
-def sentences(document: str) -> list[tuple[int, int]]:
-  """Where each sentence sits. A line without a full stop, such as a heading or a table row, counts as one."""
-  return [m.span() for m in re.finditer(r"\S[^\n]*?(?:[.!?](?=\s|$)|(?=\s*(?:\n|$)))", document)]
 
 
 def names(question: str, document: str) -> list[str]:
@@ -52,6 +47,6 @@ def answers(task: dict, ask) -> list[dict]:
       picked = re.search(r"\d+", ask("\n".join(f"{n}. {document[a:b]}" for n, (a, b) in enumerate(shows, 1)) + f"\n\nQuestion: {question}\nWhich line answers it? Reply with its number only.", 0.0))
       span = shows[int(picked[0]) - 1] if picked and 1 <= int(picked[0]) <= len(shows) else span
     if span and re.fullmatch(r"[\d,]+", value):  # the model left the unit out; take it from the sentence
-      value = re.search(rf"(?<!\w){re.escape(value)}(?: (?:days|racks)\b)?", document[slice(*span)])[0]
+      value = re.search(rf"(?<!\w)\$?{re.escape(value)}(?: days\b|%)?", document[slice(*span)])[0]
     out.append({"value": value, "quotes": [quote(document, *span)]} if span and value.lower() != "not stated" else {"declined": True})
   return out

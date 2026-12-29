@@ -1,0 +1,217 @@
+{
+ "about": "plot agreement of a gardening club, written by hand",
+ "title": "Marlpit Lane Growers: Plot Agreement",
+ "names": {
+  "first": [
+   "Ama",
+   "Piotr",
+   "Selin",
+   "Marek",
+   "Ifeoma",
+   "Joana",
+   "Tomas",
+   "Leila",
+   "Kwame",
+   "Astrid",
+   "Rahul",
+   "Mei",
+   "Oskar",
+   "Zanele",
+   "Bruno",
+   "Farah"
+  ],
+  "last": [
+   "Tetteh",
+   "Zielinski",
+   "Aydin",
+   "Novotny",
+   "Eze",
+   "Moreira",
+   "Lindgren",
+   "Haddad",
+   "Boateng",
+   "Dahl",
+   "Menon",
+   "Chen",
+   "Virtanen",
+   "Dlamini",
+   "Ferrari",
+   "Karimi"
+  ]
+ },
+ "facts": {
+  "rent": {
+   "kind": "money",
+   "like": "$1,850",
+   "says": "The rent is {v} for each quarter, payable in advance.",
+   "not": "Members first proposed a rent of {v}, which the owner turned down.",
+   "asks": "How much is the quarterly rent?"
+  },
+  "bond": {
+   "kind": "money",
+   "like": "$400",
+   "says": "Every plot holder leaves a bond of {v} against damage to the paths.",
+   "not": "A bond of {v} applied under the previous agreement and has since been replaced.",
+   "asks": "What bond must a plot holder leave?"
+  },
+  "leave": {
+   "kind": "days",
+   "like": "45 days",
+   "says": "Either side may end the agreement by giving {v} of written notice.",
+   "not": "The draft allowed {v} to leave, but the solicitor struck that out.",
+   "asks": "How much notice is needed to end the agreement?"
+  },
+  "clear": {
+   "kind": "days",
+   "like": "14 days",
+   "says": "A plot that has been given up must be cleared within {v}.",
+   "not": "Some gardens in the region allow {v} for clearing; ours does not.",
+   "asks": "How long does a leaving member have to clear a plot?"
+  },
+  "warden": {
+   "kind": "person",
+   "like": "Ama Tetteh",
+   "says": "Day to day, the site is looked after by {v}, who keeps the keys.",
+   "not": "The keys used to be kept by {v}, who left the committee in the spring.",
+   "asks": "Who keeps the keys to the site?"
+  },
+  "books": {
+   "kind": "person",
+   "like": "Piotr Zielinski",
+   "says": "Payments are recorded by {v}, the treasurer.",
+   "not": "The post of treasurer was offered to {v}, who declined it.",
+   "asks": "Who is the treasurer?"
+  },
+  "start": {
+   "kind": "date",
+   "like": "1 April 2026",
+   "says": "The agreement takes effect on {v}.",
+   "not": "An earlier notice gave the first day as {v}, which was a printing mistake.",
+   "asks": "When does the agreement take effect?"
+  },
+  "meeting": {
+   "kind": "date",
+   "like": "19 September 2026",
+   "says": "The yearly meeting of plot holders is set for {v}.",
+   "not": "The hall was booked for the yearly meeting on {v} until a flood closed it.",
+   "asks": "On what date is the yearly meeting?"
+  },
+  "gate": {
+   "kind": "time",
+   "like": "20:30",
+   "says": "The main gate is locked at {v} every evening.",
+   "not": "Several members asked for the gate to stay open until {v}, without success.",
+   "asks": "What time is the main gate locked?"
+  },
+  "plots": {
+   "kind": "count",
+   "like": "64 plots",
+   "says": "The land is divided into {v} of equal size.",
+   "not": "The first map showed {v}, before the orchard was added.",
+   "asks": "How many plots is the land divided into?"
+  },
+  "water": {
+   "kind": "percent",
+   "like": "15%",
+   "says": "Members who collect rainwater receive {v} off their yearly water charge.",
+   "not": "A reduction of {v} for rainwater was discussed last year and rejected.",
+   "asks": "What discount do members get for collecting rainwater?"
+  }
+ },
+ "sections": [
+  {
+   "heading": "Agreement and term",
+   "list": false,
+   "lines": [
+    "This agreement is made between the Marlpit Lane Growers and the owner of the land.",
+    {
+     "says": "start"
+    },
+    {
+     "not": "start"
+    },
+    {
+     "not": "leave"
+    },
+    {
+     "says": "leave"
+    }
+   ]
+  },
+  {
+   "heading": "Payments",
+   "list": false,
+   "lines": [
+    {
+     "says": "rent"
+    },
+    {
+     "not": "rent"
+    },
+    "Receipts are sent by post.",
+    {
+     "not": "bond"
+    },
+    {
+     "says": "bond"
+    },
+    {
+     "says": "water"
+    },
+    {
+     "not": "water"
+    }
+   ]
+  },
+  {
+   "heading": "Using the site",
+   "list": true,
+   "lines": [
+    "Bonfires are not allowed at any time of the year.",
+    {
+     "not": "gate"
+    },
+    {
+     "says": "gate"
+    },
+    {
+     "says": "plots"
+    },
+    {
+     "not": "plots"
+    },
+    {
+     "says": "clear"
+    },
+    {
+     "not": "clear"
+    }
+   ]
+  },
+  {
+   "heading": "People",
+   "list": false,
+   "lines": [
+    "The committee is chosen by the plot holders.",
+    {
+     "not": "warden"
+    },
+    {
+     "says": "warden"
+    },
+    {
+     "says": "books"
+    },
+    {
+     "not": "books"
+    },
+    {
+     "not": "meeting"
+    },
+    {
+     "says": "meeting"
+    }
+   ]
+  }
+ ]
+}

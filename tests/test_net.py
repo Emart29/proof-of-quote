@@ -17,18 +17,18 @@ import uvicorn
 from bittensor.sp_core import Keypair
 
 from poq import net, rounds
-from poq.strategies import learned
-from poq.wording import load
+from poq.strategies import knowing
+from poq.papers import load
 
-PACK = load("wording/used_1.json")
+PAPER = load("papers/used_1.json")
 KEY = {n: Keypair.create_from_uri(f"//{n}") for n in ("Validator", "Good", "Stranger", "Slow", "Broken", "Forger")}
 VALIDATOR, GOOD = KEY["Validator"], KEY["Good"]
 
 
 def right(task: dict) -> list[dict]:
-  """A miner that knows the wording, so it needs no model here."""
+  """A miner that knows the paper, so it needs no model here."""
   from poq.tasks import Question, Task
-  return learned([PACK])(Task(task["document"], [Question(q) for q in task["questions"]]), random.Random(0), {})
+  return knowing(PAPER)(Task(task["document"], [Question(q) for q in task["questions"]]), random.Random(0), {})
 
 
 @contextlib.contextmanager
@@ -72,7 +72,7 @@ def miner(name="Good", answers=right, allowed=(VALIDATOR.ss58_address,)):
 
 
 def play(peers, number=1, wait=5.0, seed=b"s" * 32):
-  return asyncio.run(rounds.play(VALIDATOR, VALIDATOR.ss58_address, number, peers, PACK, seed, 5, "0x" + "ab" * 32, wait, True))
+  return asyncio.run(rounds.play(VALIDATOR, VALIDATOR.ss58_address, number, peers, PAPER, seed, 5, "0x" + "ab" * 32, wait, True))
 
 
 def post(port: int, body: bytes, headers: dict) -> tuple[int, dict, bytes]:
@@ -110,11 +110,30 @@ def test_a_changed_record_is_found():
   assert "score does not follow" in changed(lambda r: r["miners"][good].update(score=0.1))
   assert "signature does not verify" in changed(lambda r: r["miners"][good].update(reply=r["miners"][good]["reply"] + " "))
   assert "do not match the commitment" in changed(lambda r: r.update(secret="00" * 32))
+  assert "number of questions" in changed(lambda r: r.update(questions=9))
   assert "signature does not verify" in changed(lambda r: r.update(beacon="0x" + "cd" * 32))
+  assert record["commitment"] not in json.dumps(record["miners"])
 
   def other_secret(r):  # a validator that swaps the secret and the commitment together
-    r.update(secret="00" * 32, commitment=rounds.commitment(bytes(32), PACK))
+    r.update(secret="00" * 32, commitment=rounds.commitment(bytes(32), PAPER))
   assert "signature does not verify" in changed(other_secret)
+
+
+def test_a_miner_sees_nothing_that_marks_a_scored_question():
+  from poq import api
+  seen = []
+
+  def spy(self, *a, **k):
+    seen.append(json.loads(k["body"]))
+    return sign(self, *a, **k)
+  sign = net.http_auth.sign
+  with pytest.MonkeyPatch.context() as m:
+    m.setattr(net.http_auth, "sign", spy)
+    record = play([peer("Good", 1)])
+    asyncio.run(api.ask(VALIDATOR, [peer("Good", 1)], "A document.", ["A question?"], 1, True))
+  scored, customer = seen
+  assert scored.keys() == customer.keys() == {"document", "questions", "tag"} and len(scored["tag"]) == len(customer["tag"]) == 64
+  assert not any(x in json.dumps(scored) for x in (record["commitment"], record["secret"], record["beacon"][2:]))
 
 
 def test_one_bad_miner_never_stops_the_round():
@@ -148,7 +167,7 @@ def test_nonsense_from_a_miner_is_only_an_error(head):
 
 
 def test_a_miner_answers_only_validators_and_only_once():
-  body = net.question({"document": "x", "questions": []}, 1, "c")
+  body = net.question({"document": "x", "questions": []}, "c")
   with serve(miner()) as port:
     head = signed(body)
     assert post(port, body, head)[0] == 200

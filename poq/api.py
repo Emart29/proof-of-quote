@@ -16,16 +16,16 @@ import bittensor as bt
 
 from . import net, node, rounds
 from .score import normal, supported
+from .tasks import MOST
 
-LONGEST, MOST = 20_000, 5  # characters in a document, questions in one request
+LONGEST = 20_000  # characters in a document
 PAGE = Path(__file__).with_name("page.html")
 
 
 def best(records: list[dict], peers: list[net.Peer], count: int) -> list[net.Peer]:
   """The champion, then the others by mean score. Without published rounds, the miners that registered first."""
   board = rounds.board(records)
-  mean = {h: sum(s) / len(s) for h, s in board.scores.items()}
-  return sorted(peers, key=lambda p: (p.hotkey != board.champion, -mean.get(p.hotkey, -1.0)))[:count]
+  return sorted(peers, key=lambda p: (p.hotkey != board.champion, -(board.mean(p.hotkey) if p.hotkey in board.scores else -1.0)))[:count]
 
 
 def settle(document: str, ranked: list[tuple[str, object]]) -> dict:
@@ -52,8 +52,7 @@ def settle(document: str, ranked: list[tuple[str, object]]) -> dict:
 
 async def ask(wallet, peers: list[net.Peer], document: str, questions: list[str], wait: float = 60, local: bool = False) -> dict:
   """`peers` is in order of trust. The signed replies come along, so whoever gets the result can check who said what (`verify`)."""
-  # round 0 and a random promise: the form of a scored question, though no round is played
-  body = net.question({"document": document, "questions": questions}, 0, secrets.token_hex(32))
+  body = net.question({"document": document, "questions": questions}, secrets.token_hex(32))
   replies = await net.ask_all(wallet, dict.fromkeys(peers, body), wait, local)
   given = {h: a for h, r in replies.items() if isinstance(a := r.answers(), list) and len(a) == len(questions)}
   out = []

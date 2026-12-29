@@ -1,18 +1,19 @@
 """Runs a miner or a validator on a subnet.
 
 python -m poq.node miner --network test --netuid N --wallet W --hotkey H --ip PUBLIC_IP --port 8091      (POQ_MODEL_URL, POQ_MODEL, POQ_MODEL_KEY)
-python -m poq.node validator --network test --netuid N --wallet W --hotkey H --packs FOLDER --rounds FOLDER"""
+python -m poq.node validator --network test --netuid N --wallet W --hotkey H --papers FOLDER --rounds FOLDER"""
 from __future__ import annotations
 
 import argparse
 import asyncio
 import os
+import random
 import sys
 from pathlib import Path
 
 import bittensor as bt
 
-from . import anchor, miner, net, rounds, wording, writer
+from . import anchor, miner, net, rounds, papers, writer
 from .tasks import commitment
 
 CALL = 60  # seconds that one call to the chain may take
@@ -79,19 +80,23 @@ async def run_miner(client, wallet, netuid: int, ip: str, port: int, answers, st
     keep.cancel()
 
 
-def fresh(packs: list[dict], records: list[dict]) -> dict | None:
-  """A wording pack that no round has used."""
-  used = {wording.digest(r["pack"]) for r in records}
-  return next((p for p in packs if wording.digest(p) not in used), None)
+def fresh(unused: list[dict], records: list[dict]) -> dict | None:
+  """A paper that no round has used."""
+  used = {papers.digest(r["paper"]) for r in records}
+  return next((p for p in unused if papers.digest(p) not in used), None)
 
 
-async def round_once(client, wallet, netuid: int, folder: str | Path, pack: dict, records: list[dict], wait: float = 60, local: bool = False) -> dict:
-  """Makes a promise on the chain, plays one round, publishes its record in `folder` and sets the weights that follow from all rounds so far."""
+async def round_once(client, wallet, netuid: int, folder: str | Path, paper: dict, records: list[dict], wait: float = 60, local: bool = False, delay: float = 0) -> dict:
+  """Makes a promise on the chain, waits `delay` seconds, plays one round, publishes its record in `folder` and sets the weights that follow from all rounds so far."""
   me, meta = bt.resolve_signer(wallet, role="hotkey").ss58_address, await subnet(client, netuid)
   number = records[-1]["round"] + 1 if records else 0
-  secret, pack = anchor.secret(folder, number, pack)
-  block = await anchor.post(client, wallet, netuid, anchor.text(netuid, number, commitment(secret, pack)))
-  record = await rounds.play(wallet, me, number, peers(meta, me), pack, secret, block, await anchor.beacon(client, block), wait, local)
+  secret, paper = anchor.secret(folder, number, paper)
+  block = await anchor.post(client, wallet, netuid, anchor.text(netuid, number, commitment(secret, paper)))
+  beacon = await anchor.beacon(client, block)
+  if delay:
+    await asyncio.sleep(delay)
+    meta = await subnet(client, netuid)
+  record = await rounds.play(wallet, me, number, peers(meta, me), paper, secret, block, beacon, wait, local)
   rounds.save(record, folder)
   records.append(record)
   champion = rounds.board(records).champion
@@ -113,15 +118,16 @@ async def main(a) -> None:
       return await run_miner(client, wallet, a.netuid, a.ip, a.port, lambda task: miner.answers(task, ask), a.stake)
     records = rounds.load(a.rounds)
     while True:
-      pack = fresh([wording.load(p) for p in sorted(Path(a.packs).glob("*.json"))], records)
-      if pack is None:
-        print("no unused wording pack; write one with python -m poq.writer", file=sys.stderr, flush=True)
+      paper = fresh([papers.load(p) for p in sorted(Path(a.papers).glob("*.json"))], records)
+      if paper is None:
+        print("no unused paper; write one with python -m poq.writer", file=sys.stderr, flush=True)
       else:
         try:
-          await round_once(client, wallet, a.netuid, a.rounds, pack, records, a.wait, a.network == "local")
+          await round_once(client, wallet, a.netuid, a.rounds, paper, records, a.wait, a.network == "local", random.uniform(0, 2 * a.every))
+          continue  # the next promise goes out at once: there is always one open, so its moment says nothing about a question
         except (bt.BittensorError, OSError) as e:
           print("chain:", e, file=sys.stderr, flush=True)
-      await asyncio.sleep(a.every)
+      await asyncio.sleep(60)
 
 
 if __name__ == "__main__":
@@ -134,10 +140,10 @@ if __name__ == "__main__":
   p.add_argument("--ip", help="public address of this miner")
   p.add_argument("--port", type=int, default=8091)
   p.add_argument("--stake", type=float, default=0, help="least stake of a validator that this miner answers")
-  p.add_argument("--packs", default="packs")
+  p.add_argument("--papers", default="papers")
   p.add_argument("--rounds", default="rounds")
   p.add_argument("--wait", type=float, default=60, help="seconds that miners have to answer")
-  p.add_argument("--every", type=float, default=1200, help="seconds between rounds")
+  p.add_argument("--every", type=float, default=1200, help="mean seconds between rounds; the moment is random")
   a = p.parse_args()
   if a.role == "miner" and not a.ip:
     p.error("a miner needs --ip")

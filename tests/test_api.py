@@ -39,7 +39,7 @@ def test_most_miners_decide_and_the_best_one_breaks_a_tie():
 
 def test_the_champion_is_asked_first():
   peers = [net.Peer(h, "8.8.8.8", 1) for h in "abc"]
-  records = [{"round": n, "miners": {"a": {"score": 0.1}, "b": {"score": 0.5}, "c": {"score": 0.9}}} for n in range(25)]
+  records = [{"round": n, "questions": 2, "miners": {"a": {"score": 0.1}, "b": {"score": 0.5}, "c": {"score": 0.9}}} for n in range(25)]
   assert [p.hotkey for p in api.best(records, peers, 2)] == ["c", "b"] and api.best([], peers, 2) == peers[:2]
 
 
@@ -74,7 +74,7 @@ def test_the_web_app_refuses_what_it_cannot_serve():
     except urllib.error.HTTPError as e:
       return e.code, json.load(e)
   with serve(api.app(answer, per_hour=2)) as port:
-    for bad in (b"no", [], {"document": DOC}, {"document": " ", "questions": ["a"]}, {"document": DOC, "questions": []}, {"document": DOC, "questions": ["a"] * 6},
+    for bad in (b"no", [], {"document": DOC}, {"document": " ", "questions": ["a"]}, {"document": DOC, "questions": []}, {"document": DOC, "questions": ["a"] * 9},
                 {"document": DOC, "questions": [5]}, {"document": "x" * 20_001, "questions": ["a"]}):
       assert send(port, bad)[0] == 400, bad
     assert send(port, b"x" * 100_000)[0] == 413

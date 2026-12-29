@@ -2,24 +2,24 @@
 import hashlib
 import random
 import statistics as st
+from pathlib import Path
 
 from poq import strategies as s
+from poq.papers import load
 from poq.score import reply
 from poq.tasks import make
 from poq.weights import Champion
-from poq.wording import load
 
-PACKS = [load(f"wording/used_{n}.json") for n in (1, 2)]
+PAPERS = [load(p) for p in sorted(Path("papers").glob("used_*.json"))]
 SECRET = hashlib.sha256(b"attacks").digest()
 
 
-def studied(rounds=200):
-  """A miner without a model that knows some packs, met with wording it knows and wording it does not."""
-  for a in (0, 1):
-    play = s.learned([PACKS[a]])
-    for b in (0, 1):
-      marks = [reply(task, play(task, None, {}))[0] for n in range(rounds) for task in [make(SECRET, n, "m", PACKS[b])]]
-      print(f"studied pack {a + 1}, met pack {b + 1}: mean score {st.mean(marks):.2f}")
+def studied(rounds=300):
+  """What code without a model earns on a paper it has not seen, and on one it has."""
+  for n, paper in enumerate(PAPERS, 1):
+    tasks = [make(SECRET, k, "m", paper) for k in range(rounds)]
+    mean = lambda play: st.mean(reply(t, play(t, None, {}))[0] for t in tasks)
+    print(f"paper {n}, {paper['about']}: code that studied the others {mean(s.without_model([p for p in PAPERS if p is not paper])):.2f}, code that has seen this paper {mean(s.knowing(paper)):.2f}")
 
 
 def by_score(scores, average, power=3, floor=0.2):
@@ -41,9 +41,10 @@ def crowd(copies, seed, rounds=300, rivals=4, skill=0.85, better=None):
   changes, last, won = 0, None, None
   play = {m: s.simulated(better if m == "better" else skill) for m in names}
   for n in range(rounds):
-    scores = {m: reply(task, play[m](task, rng, {}))[0] for m in names for task in [make(SECRET + bytes([seed]), n, m, PACKS[1])]}
+    tasks = {m: make(SECRET + bytes([seed]), n, m, PAPERS[n % len(PAPERS)]) for m in names}
+    scores = {m: reply(task, play[m](task, rng, {}))[0] for m, task in tasks.items()}
     old = by_score(scores, average)
-    board.update(scores)
+    board.update(scores, len(tasks[names[0]].questions))
     new = board.weights()
     for k, w in enumerate((old, new)):
       paid[k] += sum(x for m, x in w.items() if m.startswith("operator")) / rounds

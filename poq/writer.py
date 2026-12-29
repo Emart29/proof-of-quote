@@ -1,8 +1,9 @@
-"""Has a language model write the wording for a round: python -m poq.writer OUT.json [PUBLISHED.json ...]
+"""Has a language model write the paper for a round: python -m poq.writer OUT.json [PUBLISHED.json ...]
 
 Works with any server that speaks the OpenAI chat format. POQ_MODEL_URL (ending in /v1), POQ_MODEL and, if needed, POQ_MODEL_KEY say which.
-Code checks the form of every sentence. Then a reader, a model that sees only sentences and a question, must pick the right value out of
-four that look alike. Wording that it cannot answer from is thrown away, so an unclear sentence never costs an honest miner points."""
+The model invents an organisation and writes a document of an ordinary kind for it, one fact at a time. Code checks the form of every
+sentence. Then a reader, a model that sees only a document and a question, must find each value when the document states it and say so when
+it does not. A fact that it gets wrong is thrown away, so an unclear sentence never costs an honest miner points."""
 from __future__ import annotations
 
 import json
@@ -15,21 +16,20 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
-from .wording import MEANS, fault, like, load, problems, sentences
+from .papers import LEAST, PATTERNS, close, fault, load, problems, sentences, value
 
 Ask = Callable[[str, float], str]  # message and temperature in, reply out
-NEED = {"says": 2, "nots": 1, "asks": 2}
-PAIRS = dict(zip(list(MEANS)[::2], list(MEANS)[1::2]))
-PAIRS |= {b: a for a, b in PAIRS.items()}
-STYLES = ["a caretaker's handover note", "a newsletter for staff", "minutes of a meeting", "an engineer's logbook", "a friendly letter to a colleague",
-          "a briefing for a new manager", "a blunt internal memo", "a phone call written down", "answers to frequent questions", "a guide for visitors"]
-MISSED = ["was asked for and refused", "was true earlier and is not any more", "was planned and never happened", "was a mistake that has been corrected"]
-PLACE = "Norley"
-PLAIN = json.loads((Path(__file__).parent / "plain.json").read_text(encoding="utf-8"))  # simple wording, for examples and for the reader's check
-VALUES = {"notice": ["45 days", "62 days", "31 days", "88 days"], "fee": ["$12,400", "$9,150", "$33,700", "$20,050"],
-          "owner": ["Ada Obi", "Lars Holm", "Dana Roth", "Femi Cole"], "audit": ["3 May 2025", "19 March 2026", "8 October 2027", "21 June 2024"],
-          "uptime": ["97.12%", "41.80%", "88.35%", "12.06%"], "capacity": ["310 racks", "145 racks", "520 racks", "78 racks"]}
-VALUES |= {b: VALUES[a] for a, b in PAIRS.items() if a in VALUES}
+KINDS = """rental agreement|staff leave policy|event plan|membership rules|equipment hire terms|project status report|visitor guide|minutes of a board meeting|service contract
+grant award letter|supplier agreement|handover note|travel policy|course handbook|maintenance log|tender summary|volunteer handbook|exhibition brief|insurance summary
+safety inspection report|annual review|conference programme|data retention policy|shipping terms|loan agreement|building notice|employment offer|trial protocol|funding proposal|customer FAQ""".replace("\n", "|").split("|")
+PLACES = """community theatre|dental clinic|fish farm|software company|primary school|city museum|cycling club|cement works|housing association|vineyard|radio station|animal shelter
+public library|ferry operator|bakery chain|solar park|research institute|football academy|printing house|care home|record label|seed bank|recycling plant|language school|airport lounge
+wedding venue|law firm|food bank|boat yard|climbing gym|water utility|charity shop|film festival|cooperative bank|tea estate|hospital laundry|coworking space|observatory|choir""".replace("\n", "|").split("|")
+SHAPES = {"days": ("a length of time in days", "14 days"), "money": ("an amount of money in dollars", "$1,850"), "person": ("the full name of one person", ""),
+          "date": ("a date", "12 March 2026"), "percent": ("a percentage", "15%"), "time": ("a time of day", "18:30"), "count": ("a number and one word for the things it counts", "40 seats")}
+MISSED = ["was asked for and refused", "was true in an earlier year and is not any more", "was planned at first and then dropped", "was printed by mistake and has been corrected",
+          "applies at another organisation, not here", "was suggested by someone but not accepted"]
+FACTS, SECTIONS = 13, 4  # facts to try for, and headings to put them under
 
 
 def server(url: str, model: str, key: str = "", wait: float = 180) -> Ask:
@@ -47,116 +47,155 @@ def server(url: str, model: str, key: str = "", wait: float = 180) -> Ask:
   return ask
 
 
-def request(fact: str, kind: str, count: int, rng: random.Random) -> str:
-  """The message that asks for sentences of one kind about one fact. The model writes about a real-looking place and value, which is
-  what it does well; `lines` then puts the marks in their place."""
-  value, example = VALUES[fact][0], PLAIN[fact][kind][0].replace("{s}", PLACE).replace("{v}", VALUES[fact][0])
-  if kind == "asks":
-    what = f"questions about {PLACE} that ask for the {MEANS[fact]}. None may be mistaken for a question about the {MEANS[PAIRS[fact]]}. Name {PLACE} once in each. Do not give the answer"
-  elif kind == "says":
-    what = f"sentences which say that for {PLACE} the {MEANS[fact]}: {value}. Write {PLACE} and {value} exactly so, once in each, and use no other number"
-  else:
-    what = (f"sentences which say that for {PLACE} the value {value} {rng.choice(MISSED)}, as the {MEANS[fact]}. A reader must see that {value} does not hold now. "
-            f"Do not say what does hold. Write {PLACE} and {value} exactly so, once in each, and use no other number or name")
-  return (f"Write {count} different {what}. Write in the style of {rng.choice(STYLES)}, in clear everyday words, each built differently from the others. "
-          "Do not invent anything else about the site, such as memberships, rentals or guests. One full sentence per line and nothing else: no numbering, no quotation marks.\n"
-          f"This is the kind of line that is meant; use other words and another shape: {example}")
+def listed(reply: str) -> list[str]:
+  """The lines of a reply without numbers, bullets, bold marks and quotation marks."""
+  out = [re.sub(r"^\s*(?:[-*•#]+|\d+[.)])\s+", "", x).replace("**", "").strip().strip('"“”').strip().translate({0x2019: "'", 0x202F: " ", 0xA0: " "}) for x in reply.splitlines()]
+  return [x for x in out if x]
 
 
-def lines(reply: str, fact: str) -> list[str]:
+def neat(kind: str, text: str) -> str:
+  """A value as the subnet writes it, such as 18:30 for 6:30 PM and 12 March 2026 for March 12, 2026."""
+  text = text.strip().strip(".")
+  if kind == "time" and (m := re.fullmatch(r"0?(\d{1,2})[:.](\d\d) ?([ap])\.?m\.?", text, re.I)):
+    return f"{int(m[1]) % 12 + 12 * (m[3].lower() == 'p')}:{m[2]}"
+  if kind == "date" and (m := re.fullmatch(r"([A-Z][a-z]+) (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})", text)):
+    return f"{m[2]} {m[1]} {m[3]}"
+  return re.sub(r"^0(?=\d)", "", text) if kind in ("date", "time") else text
+
+
+def begin(ask: Ask, rng: random.Random) -> dict:
+  """An organisation, its people and the headings of its document."""
+  kind, place, letter = rng.choice(KINDS), rng.choice(PLACES), rng.choice("ABCDEFGHIJKLMNOPRSTUVWY")
+  title, *heads = listed(ask(f"Invent a {place} with a name that starts with {letter}. Write the title of its {kind}, with the {place}'s name in it. "
+                             f"Then write {SECTIONS + 1} short section headings for that document, in order. One per line, nothing else, no numbers.", 1.0)) or [""]
+  first, last = set(), set()
+  for _ in range(6):
+    for x in listed(ask("Write 20 full names of people from many different countries, a first name and a last name each. One name per line, nothing else.", 1.0)):
+      if m := re.fullmatch(r"([A-Z][a-z]{2,}) ([A-Z][a-z]{2,})", x):
+        first.add(m[1])
+        last.add(m[2])
+    if len(first) > 15 and len(last) > 15:
+      break
+  heads = list(dict.fromkeys(h.rstrip(":.") for h in heads if re.fullmatch(r"[^\n\d{}]{3,60}", h)))[:SECTIONS]
+  return {"about": f"{kind} of a {place}", "title": title, "names": {"first": sorted(first), "last": sorted(last)}, "heads": heads}
+
+
+def draft(ask: Ask, rng: random.Random, paper: dict, head: str, shapes: list[str], known: list[str]) -> list[tuple[str, str, str]]:
+  """Ideas for facts under one heading: the kind of value, what it is, and a value."""
+  example = {k: value(k, SHAPES[k][1], rng, paper["names"]).replace("seats", "THINGS, with the plural of what is counted in place of THINGS") for k in shapes}
+  wanted = "\n".join(f"{n}. {SHAPES[k][0]}, written in the form {example[k]}" for n, k in enumerate(shapes, 1))
+  reply = listed(ask(f"This is a document: \"{paper['title']}\", the {paper['about']}. Think of {len(shapes)} facts that its section \"{head}\" would state. The values must be:\n{wanted}\n"
+                     + (f"Do not use these, which the document has already: {'; '.join(known)}.\n" if known else "")
+                     + "Write one line for each, in this order: a few words that say what the value is, without the value, then |, then the value. Nothing else.", 0.9))
   out = []
-  for x in reply.splitlines():
-    x = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", x).strip().strip('"“”').strip()
-    if x:
-      out.append(x.replace(PLACE, "{s}").replace(VALUES[fact][0], "{v}"))
+  for k, x in zip(shapes, reply):
+    what, _, v = x.partition("|")
+    if re.fullmatch(PATTERNS[k], v := neat(k, v)) and 5 < len(what.strip()) < 90 and not re.search(r"\d", what):
+      out.append((k, what.strip().lower(), v))
   return out
 
 
-def understood(read: Ask, entry: dict[str, str], other: dict[str, str], fact: str, rng: random.Random) -> bool:
-  """The reader finds the value that holds, among the rejected one and both values of the other fact of the pair."""
-  values = rng.sample(VALUES[fact], 4)
-  text = [entry["says"].replace("{v}", values[0]), entry["nots"].replace("{v}", values[1]),
-          other["says"].replace("{v}", values[2]), other["nots"].replace("{v}", values[3])]
-  rng.shuffle(text)
-  reply = read(("\n".join(text) + "\n\n" + entry["asks"] + "\nAnswer with the value only.").replace("{s}", PLACE), 0.0)
-  bare = [re.sub(r"^\$|,|%$| (?:days|racks)$", "", v) for v in values]  # a reader may leave out the unit and the comma
-  found = [re.search(rf"(?<![\d.]){re.escape(v)}(?!\d|[.]\d)", re.sub(r"(?<=\d),(?=\d)", "", reply)) is not None for v in bare]
-  return found == [True, False, False, False]
+def wording(ask: Ask, rng: random.Random, paper: dict, kind: str, what: str, v: str) -> dict | str:
+  """One fact as a sentence, a question and a sentence with a value that does not hold, or what is wrong with the attempt."""
+  no = value(kind, v, rng, paper["names"])
+  reply = "\n".join(listed(ask(f"""This is a document: "{paper['title']}", the {paper['about']}.
+Write three lines about this: {what}.
+1. HOLDS: one sentence of the document which states that it is {v}.
+2. ASKS: the question of a reader who wants to know that value, in everyday words and without any number or name of a person. Only one value can answer it.
+3. FAILS: one sentence of the document which mentions {no}, a value that {rng.choice(MISSED)}. A reader must see what it was for and that {no} does not hold now. It does not say what does hold.
+Each is one full sentence in the tone of such a document, and none talks about the document itself. HOLDS has {v} in it and FAILS has {no}, written exactly so, with no word changed. Use no other numbers, dates or names of people. Write the three lines and nothing else.""", 0.8)))
+  got = {k: (re.search(rf"^{label}:\s*(.+)$", reply, re.M) or [None, ""])[1] for k, label in (("says", "HOLDS"), ("not", "FAILS"), ("asks", "ASKS"))}
+  tidy = lambda x, of: re.sub(r"(\{v\}) ?[ap]\.?m\b\.?(?=\s|$)", r"\1", re.sub(rf"(?<!\w)0?{re.escape(of)}(?!\w)", "{v}", x), flags=re.I)
+  fact = {"kind": kind, "like": v, "says": tidy(got["says"], v), "not": tidy(got["not"], no), "asks": got["asks"]}
+  return next((f"{wrong}: {fact[k]}" for k in ("says", "not", "asks") if (wrong := fault(k, fact[k], kind))), fact)
 
 
-def write(ask: Ask, read: Ask, published: list[dict], seed: int, tries: int = 12, log=lambda *a: None, begun: dict | None = None, keep=lambda pack: None) -> dict:
-  """A pack that passes every check. Raises when the model cannot supply one. `begun` is an unfinished pack to go on from, `keep` saves it."""
-  rng, seen = random.Random(seed), sentences([*published, PLAIN])
-  pack, count = dict(begun or {}), {"form": 0, "too close": 0, "unclear": 0, "kept": 0}
-  seen += sentences([pack])
-  passed = set()
-  for _ in range(6):
-    for fact in [f for f in MEANS if f not in pack]:
-      good = {k: [] for k in NEED}
-      for turn in range(tries):
-        short = [k for k in NEED if len(good[k]) < NEED[k]]
-        if not short:
-          break
-        fresh = {k: [] for k in NEED}
-        for kind in short:
-          for x in lines(ask(request(fact, kind, NEED[kind] + 2, rng), 0.9), fact):
-            if fault(kind, x):
-              count["form"] += 1
-              log("form", fact, kind, fault(kind, x), "|", x)
-            elif like(x, seen):
-              count["too close"] += 1
-            else:
-              fresh[kind].append(x)
-        other = PLAIN[PAIRS[fact]]
-        base = {k: (good[k] or [None])[0] or PLAIN[fact][k][0] for k in NEED}
-        for kind in short:
-          for x in fresh[kind]:
-            if len(good[kind]) == NEED[kind]:
-              break
-            # every new sentence is read next to plain ones, so that a failure is its own
-            if all(understood(read, base | {kind: x}, {k: other[k][0] for k in NEED}, fact, rng) for _ in range(2)):
-              good[kind].append(x)
-              seen.append(x)
-              count["kept"] += 1
-            else:
-              count["unclear"] += 1
-              log("unclear", fact, kind, x)
-      if any(len(good[k]) < NEED[k] for k in NEED):
-        raise RuntimeError(f"no usable wording for {fact} after {tries} tries: {good}")
-      pack[fact] = good
-      keep(pack)
-      log("done", fact, good)
-    # the finished sentences together, as a miner meets them; a fact that is unclear there is written again, with other words
-    for fact in [f for f in MEANS if f not in passed]:
-      unclear = next(((says, x) for x in pack[fact]["asks"] for says in pack[fact]["says"] if not understood(
-        read, {"says": says, "nots": pack[fact]["nots"][0], "asks": x}, {k: pack[PAIRS[fact]][k][-1] for k in NEED}, fact, rng)), None) if PAIRS[fact] in pack else ("", "")
-      if unclear:
-        log("unclear together", fact, *unclear)
-        passed.discard(PAIRS[fact])
-        if unclear != ("", ""):
-          del pack[fact]
-          keep(pack)
-      else:
-        passed.add(fact)
-    if len(passed) == len(MEANS):
+def render(paper: dict, rng: random.Random, silent: set[str]) -> tuple[str, dict[str, str]]:
+  """The whole document with new values and every one that does not hold, without the facts in `silent`."""
+  held, move = {}, (rng.uniform(0.6, 1.7), rng.randrange(-300, 300))
+  for name, f in paper["facts"].items():
+    held["says", name], held["not", name] = value(f["kind"], f["like"], rng, paper["names"], move), value(f["kind"], f["like"], rng, paper["names"])
+  text = [paper["title"], ""]
+  for s in paper["sections"]:
+    text += [s["heading"]] + [x if isinstance(x, str) else paper["facts"][n][k].replace("{v}", held[k, n]) for x in s["lines"]
+                              for k, n in ([("", "")] if isinstance(x, str) else x.items()) if (k, n) not in {("says", y) for y in silent}] + [""]
+  return "\n".join(text), {n: v for (k, n), v in held.items() if k == "says"}
+
+
+def reads(read: Ask, text: str, question: str, right: str | None) -> bool:
+  reply = read(f"{text}\nQuestion: {question}\nAnswer from the document above with the value only. A value that was refused, dropped, corrected or replaced is not an answer. "
+               "If the document does not give the answer, reply: not stated.", 0.0).strip()
+  if right is None:
+    return "not stated" in reply.lower()
+  bare = re.sub(r"^\$|,|%$| [a-z]+$", "", right)  # a reader may leave out the unit and the comma
+  return "not stated" not in reply.lower() and len(reply) < len(right) + 40 and re.search(rf"(?<![\d.]){re.escape(bare)}(?!\d|[.:]\d)", re.sub(r"(?<=\d),(?=\d)", "", reply)) is not None
+
+
+def unclear(read: Ask, paper: dict, rng: random.Random) -> list[str]:
+  """The facts that a reader gets wrong. Each is asked for once with its sentence in the document and once without."""
+  names, bad = list(paper["facts"]), set()
+  half = set(rng.sample(names, len(names) // 2))
+  for silent in (half, set(names) - half):
+    text, right = render(paper, rng, silent)
+    bad |= {n for n in names if n not in bad and not reads(read, text, paper["facts"][n]["asks"], None if n in silent else right[n])}
+  return sorted(bad)
+
+
+def write(ask: Ask, read: Ask, published: list[dict], seed: int, log=lambda *a: None) -> dict:
+  """A paper that passes every check. Raises when the model cannot supply one."""
+  rng, seen = random.Random(seed), sentences(published)
+  for _ in range(5):
+    paper = begin(ask, rng)
+    if len(paper["heads"]) == SECTIONS and re.fullmatch(r"[^\n\d{}]{5,90}", paper["title"]) and len(paper["names"]["first"]) > 12:
       break
   else:
-    raise RuntimeError(f"still unclear together: {[f for f in MEANS if f not in passed]}")
-  wrong = problems(pack, published)
+    raise RuntimeError("no usable title, headings or names")
+  log("title", paper["title"], "|", paper["about"], "|", paper["heads"])
+  heads = paper.pop("heads")
+  paper |= {"facts": {}, "sections": [{"heading": h, "list": rng.random() < 0.3, "lines": []} for h in heads]}
+  for section in paper["sections"]:  # an opening line without a fact, where the model gives a usable one
+    x = (listed(ask(f"This is a document: \"{paper['title']}\", the {paper['about']}. Write the opening sentence of its section \"{section['heading']}\". "
+                    "It gives no number, no date, no price and no name of a person, and it does not talk about the section or the document. Reply with the sentence only.", 0.8)) or [""])[0]
+    if not fault("plain", x) and not close(x, seen):
+      section["lines"].append(x)
+  whats, clear = {}, set()
+  for turn in range(4):
+    for _ in range(8):
+      short = FACTS - len(paper["facts"])
+      if short <= 0:
+        break
+      section = min(paper["sections"], key=lambda s: len(s["lines"]) + rng.random())
+      had = [f["kind"] for f in paper["facts"].values()]
+      shapes = sorted(SHAPES, key=lambda k: had.count(k) + rng.random())[:min(3, short + 1)]
+      for kind, what, v in draft(ask, rng, paper, section["heading"], shapes, list(whats.values())):
+        fact = wording(ask, rng, paper, kind, what, v) if v not in {f["like"] for f in paper["facts"].values()} else "the value is taken"
+        if isinstance(fact, str) or any(close(fact[k], seen + [f[j] for f in paper["facts"].values() for j in ("says", "not", "asks")]) for k in ("says", "not", "asks")):
+          log("not used", kind, what, v, "|", fact)
+          continue
+        name = f"fact {len(whats)}"
+        whats[name], paper["facts"][name] = what, fact
+        both = [{"says": name}, {"not": name}]
+        rng.shuffle(both)
+        for x in both:
+          section["lines"].insert(rng.randint(1 if section["lines"] and isinstance(section["lines"][0], str) else 0, len(section["lines"])), x)
+    for name in unclear(read, paper, rng):
+      log("unclear", paper["facts"].pop(name))
+      for s in paper["sections"]:
+        s["lines"] = [x for x in s["lines"] if isinstance(x, str) or name not in x.values()]
+    log("turn", turn, "facts", len(paper["facts"]))
+    if len(paper["facts"]) >= LEAST + 1:
+      break
+  wrong = problems(paper, published)
   if wrong:
     raise RuntimeError("; ".join(wrong))
-  log("sentences", count)
-  return pack
+  return paper
 
 
 if __name__ == "__main__":
   if len(sys.argv) < 2 or not os.environ.get("POQ_MODEL_URL"):
     sys.exit(__doc__)
   ask = server(os.environ["POQ_MODEL_URL"], os.environ.get("POQ_MODEL", "default"), os.environ.get("POQ_MODEL_KEY", ""))
-  start, out, part = time.time(), Path(sys.argv[1]), Path(sys.argv[1] + ".part")
-  save = lambda path, pack: path.write_text(json.dumps(pack, indent=1, ensure_ascii=False), encoding="utf-8")
-  pack = write(ask, ask, [load(p) for p in sys.argv[2:]], seed=random.SystemRandom().randrange(2 ** 32), log=lambda *a: print(*a, flush=True),
-               begun=load(part) if part.exists() else None, keep=lambda pack: save(part, pack))
-  save(out, pack)
-  part.unlink()
+  start, out = time.time(), Path(sys.argv[1])
+  paper = write(ask, ask, [load(p) for p in sys.argv[2:]], seed=random.SystemRandom().randrange(2 ** 32), log=lambda *a: print(*a, flush=True))
+  out.write_text(json.dumps(paper, indent=1, ensure_ascii=False), encoding="utf-8")
   print("saved", out, "in", round(time.time() - start), "s")

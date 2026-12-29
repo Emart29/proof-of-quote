@@ -1,5 +1,5 @@
-"""Miners for the experiment. `Simulated` ones are told the hidden answers and make mistakes at a set rate, to stand for a model of that
-skill. `learned` is a real miner without a model that sees only what a miner receives and the published packs. The others cheat."""
+"""Miners for the experiments. `simulated` ones are told the hidden answers and make mistakes at a set rate, to stand for a model of that
+skill. `without_model` is a real miner made of code alone. The others cheat."""
 from __future__ import annotations
 
 import math
@@ -7,11 +7,17 @@ import random
 import re
 from collections import Counter
 
-from .tasks import PEOPLE, SITES, Task
+from .papers import PATTERNS
+from .tasks import Task
 
 
 def quote(document: str, start: int, end: int) -> dict:
   return {"start": start, "end": end, "text": document[start:end]}
+
+
+def sentences(document: str) -> list[tuple[int, int]]:
+  """Where each sentence sits. A line without a full stop, such as a heading or a table row, counts as one."""
+  return [m.span() for m in re.finditer(r"(?!- )\S[^\n]*?(?:[.!?](?=\s|$)|(?=\s*(?:\n|$)))", document)]
 
 
 def simulated(skill: float):
@@ -27,42 +33,47 @@ def simulated(skill: float):
   return answer
 
 
-VALUE = re.compile(r"\$[\d,]+|\d+(?:\.\d+)?%|\d+ (?:days|racks)|\d{1,2} [A-Z][a-z]+ \d{4}|(?:" + "|".join(PEOPLE) + ")")
-KIND = {"notice": "days", "payment": "days", "fee": "$", "deposit": "$", "owner": "", "reviewer": "", "audit": " 20", "expiry": " 20",
-        "uptime": "%", "discount": "%", "capacity": "racks", "installed": "racks"}
-
-
-def _bag(text: str) -> Counter:
-  return Counter(re.findall(r"[a-z]+", re.sub(r"\{[sv]\}", " ", text).lower()))
-
-
-def _like(a: Counter, b: Counter) -> float:
-  return sum((a & b).values()) / math.sqrt(sum(a.values()) * sum(b.values()) or 1)
-
-
-def learned(packs: list[dict]):
-  """Real code that has studied published packs. It takes each question for the fact whose known questions it resembles, and each
-  sentence for the statement or rejected value it resembles. On wording it has seen this is close to perfect, without any model."""
-  asks = [(_bag(x), k) for p in packs for k in p for x in p[k]["asks"]]
-  says = {k: [_bag(x) for p in packs for x in p[k]["says"]] for k in KIND}
-  nots = {k: [_bag(x) for p in packs for x in p[k]["nots"]] for k in KIND}
-  best = lambda bag, known: max(_like(bag, x) for x in known)
+def knowing(paper: dict):
+  """Answers from the paper itself, as a miner could if a paper were ever used twice."""
+  fact = {f["asks"]: re.compile(re.escape(f["says"]).replace(r"\{v\}", f"({PATTERNS[f['kind']]})")) for f in paper["facts"].values()}
 
   def answer(task: Task, rng: random.Random, seen: dict) -> list:
-    pieces, out = [(m.start(), m.end()) for m in re.finditer(r"[^\s].*?[.](?=\s|$)", task.document)], []
+    found = [q.text in fact and fact[q.text].search(task.document) for q in task.questions]
+    return [{"value": m[1], "quotes": [quote(task.document, *m.span())]} if m else {"declined": True} for m in found]
+  return answer
+
+
+ASKS = [("time", r"what time|which hour"), ("person", r"\bwho(?:m|se)?\b|name of"), ("date", r"\bwhen\b|\bdate\b|which day|what day|deadline"), ("percent", r"percent|share of|proportion|rate"),
+        ("days", r"how (?:many|much|long|soon|far|quickly).*\b(?:days|notice|long|advance|take|last|after|before)\b|notice period|\bdays\b"),
+        ("money", r"how much|cost|price|fee|rent|deposit|budget|charge|fine|pay|amount"), ("count", r"how many|number of|maximum|minimum|limit")]
+
+
+def _stems(text: str) -> set[str]:
+  return {w[:5] for w in re.findall(r"[a-z]{3,}", text.lower())}
+
+
+def without_model(studied: list[dict]):
+  """The best we could do with code alone. The question's words say what kind of value is asked for. Of the sentences with such a value it
+  takes the one that shares most of the question's rare words, unless its words are those that come with values that do not hold, which it
+  has learned from every published paper."""
+  holds, fails = (Counter(w for p in studied for f in p["facts"].values() if f.get(k) for w in _stems(f[k])) for k in ("says", "not"))
+  total = sum(len(p["facts"]) for p in studied) + 2
+  doubt = {w: math.log((fails[w] + 1) / total) - math.log((holds[w] + 1) / total) for w in holds | fails}
+
+  def answer(task: Task, rng: random.Random, seen: dict, least: float = 0.25) -> list:
+    spans, out = sentences(task.document), []
+    often = Counter(w for a, b in spans for w in _stems(task.document[a:b]))
     for q in task.questions:
-      place = next(x for x in SITES if x in q.text)
-      bag = _bag(q.text.replace(place, " "))
-      fact, fits = max(asks, key=lambda x: _like(bag, x[0]))[1], []
-      for a, b in pieces:
-        text = task.document[a:b]
-        v = VALUE.search(text)
-        if place in text and v and (KIND[fact] in v[0] if KIND[fact] else v[0] in PEOPLE):
-          words = _bag(text.replace(place, " ").replace(v[0], " "))
-          of = {(kind, k): best(words, known[k]) for kind, known in (("says", says), ("nots", nots)) for k in KIND if KIND[k] == KIND[fact]}
-          if max(of, key=of.get) == ("says", fact):
-            fits.append((of["says", fact], v[0], a, b))
-      out.append({"value": max(fits)[1], "quotes": [quote(task.document, *max(fits)[2:])]} if fits else {"declined": True})
+      text, kinds = q.text.lower(), [k for k, words in ASKS if re.search(words, q.text.lower())] or list(PATTERNS)
+      asked = _stems(text)
+      weight, best = sum(1 / (often[w] or 1) for w in asked) or 1, (least, None)
+      for a, b in spans:
+        line = task.document[a:b]
+        m = next((m for k in kinds[:1] if (m := re.search(rf"(?<![\w$,.:]){PATTERNS[k]}(?![\w%])", line))), None)
+        words = _stems(line)
+        if m and sum(doubt.get(w, 0) for w in words) < 1:
+          best = max(best, (sum(1 / often[w] for w in words & asked) / weight, (m[0], a, b)), key=lambda x: x[0])
+      out.append({"value": best[1][0], "quotes": [quote(task.document, *best[1][1:])]} if best[1] else {"declined": True})
     return out
   return answer
 

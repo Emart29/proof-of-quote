@@ -1,0 +1,197 @@
+{
+ "about": "tender summary of a bakery chain",
+ "title": "SweetStart Bakers Tender Summary",
+ "names": {
+  "first": [
+   "Alexander",
+   "Amelia",
+   "Arthur",
+   "Ava",
+   "Benjamin",
+   "Chloe",
+   "Evelyn",
+   "Isabella",
+   "Isla",
+   "Leo",
+   "Liam",
+   "Mason",
+   "Noah",
+   "Oliver",
+   "Sofia",
+   "Sophia",
+   "Thea",
+   "Victoria",
+   "William"
+  ],
+  "last": [
+   "Chen",
+   "Fernando",
+   "Huang",
+   "Kim",
+   "Kimura",
+   "Lee",
+   "Leeuwen",
+   "Liu",
+   "Lopez",
+   "Nguyen",
+   "Park",
+   "Patel",
+   "Singh",
+   "Tan",
+   "Thompson",
+   "Tran",
+   "Wang",
+   "Yang",
+   "Zhang"
+  ]
+ },
+ "facts": {
+  "fact 0": {
+   "kind": "percent",
+   "like": "13%",
+   "says": "The target for operational efficiency improvement is {v}.",
+   "not": "Previously, the operational efficiency was targeted at {v}, but this no longer holds.",
+   "asks": "How efficient do they want to be?"
+  },
+  "fact 1": {
+   "kind": "count",
+   "like": "64 boxes",
+   "says": "The number of delivery routes optimized was {v}.",
+   "not": "Previously, another organization had {v} for optimization, but this does not apply to SweetStart Bakers.",
+   "asks": "How many boxes does the bakery chain optimize in their delivery routes?"
+  },
+  "fact 2": {
+   "kind": "days",
+   "like": "18 days",
+   "says": "The prototype testing period is {v}.",
+   "not": "Previously, the prototype testing was set at {v}, but this has since changed.",
+   "asks": "How long does the prototype testing take?"
+  },
+  "fact 3": {
+   "kind": "money",
+   "like": "$1,420",
+   "says": "The cost for new ovens is estimated at {v}.",
+   "not": "Previously, the price tag for new ovens was set at {v}.",
+   "asks": "How much does it currently cost to replace the old ovens?"
+  },
+  "fact 5": {
+   "kind": "time",
+   "like": "19:30",
+   "says": "The projected sales close time is {v}.",
+   "not": "While {v} was suggested as a possible closing time, it has been rejected and is no longer in effect.",
+   "asks": "What is the latest time for closing sales?"
+  },
+  "fact 6": {
+   "kind": "percent",
+   "like": "9%",
+   "says": "The menu diversification goal is currently {v}.",
+   "not": "While the target was set at {v}, it does not reflect the current plan.",
+   "asks": "What percentage of the menu is planned to be diversified?"
+  },
+  "fact 8": {
+   "kind": "date",
+   "like": "17 June 2026",
+   "says": "The tender summary targets the date of {v} for implementation.",
+   "not": "The initial target date was set for {v}, which no longer applies.",
+   "asks": "When does the new business plan start?"
+  },
+  "fact 9": {
+   "kind": "days",
+   "like": "21 days",
+   "says": "The financial projection period is {v}.",
+   "not": "Previously stated as {v}, this was an error and has since been corrected.",
+   "asks": "How long does the financial projection cover?"
+  },
+  "fact 10": {
+   "kind": "money",
+   "like": "$2,990",
+   "says": "The projected revenue increase for the upcoming year is estimated at {v}.",
+   "not": "It's important to note that while another bakery chain might see an increase of {v}, this does not reflect the current projection for SweetStart Bakers.",
+   "asks": "How much is the expected rise in revenue?"
+  }
+ },
+ "sections": [
+  {
+   "heading": "Business Plan Overview",
+   "list": false,
+   "lines": [
+    "This bakery chain aims to expand its presence in urban areas by opening new locations and enhancing customer experience through innovative baking techniques and sustainable practices.",
+    {
+     "not": "fact 3"
+    },
+    {
+     "says": "fact 8"
+    },
+    {
+     "not": "fact 8"
+    },
+    {
+     "says": "fact 3"
+    }
+   ]
+  },
+  {
+   "heading": "Product Line and Menu Development",
+   "list": false,
+   "lines": [
+    "This section outlines the strategic approach to expanding and refining SweetStart Bakers' product line and menu offerings to enhance customer satisfaction and drive sales growth.",
+    {
+     "says": "fact 2"
+    },
+    {
+     "not": "fact 2"
+    },
+    {
+     "says": "fact 6"
+    },
+    {
+     "not": "fact 6"
+    }
+   ]
+  },
+  {
+   "heading": "Operational Strategies and Processes",
+   "list": true,
+   "lines": [
+    "SweetStart Bakers will focus on streamlining operational strategies and processes to enhance efficiency and customer satisfaction.",
+    {
+     "says": "fact 1"
+    },
+    {
+     "not": "fact 1"
+    },
+    {
+     "not": "fact 0"
+    },
+    {
+     "says": "fact 0"
+    }
+   ]
+  },
+  {
+   "heading": "Financial Projections and Analysis",
+   "list": true,
+   "lines": [
+    "Financial projections and analysis indicate a positive outlook for SweetStart Bakers' expansion.",
+    {
+     "not": "fact 10"
+    },
+    {
+     "says": "fact 10"
+    },
+    {
+     "says": "fact 5"
+    },
+    {
+     "says": "fact 9"
+    },
+    {
+     "not": "fact 9"
+    },
+    {
+     "not": "fact 5"
+    }
+   ]
+  }
+ ]
+}

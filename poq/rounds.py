@@ -9,21 +9,21 @@ from bittensor.http_auth import AuthError
 
 from .net import Peer, Reply, ask_all, check, question
 from .score import reply as score
-from .tasks import commitment, make, mixed
+from .tasks import commitment, make, mixed, tag
 from .weights import Champion
 
 
-async def play(wallet, validator: str, number: int, peers: list[Peer | str], pack: dict, secret: bytes, block: int, beacon: str, wait: float = 60, local: bool = False) -> dict:
+async def play(wallet, validator: str, number: int, peers: list[Peer | str], paper: dict, secret: bytes, block: int, beacon: str, wait: float = 60, local: bool = False) -> dict:
   """Asks and scores every registered miner. `block` holds the promise and `beacon` is the hash that came after it (see `anchor`). `peers` is in order of registration; a miner without an address is its hotkey alone."""
-  seed, promise = mixed(secret, beacon), commitment(secret, pack)
+  seed, promise = mixed(secret, beacon), commitment(secret, paper)
   hotkeys = [p.hotkey if isinstance(p, Peer) else p for p in peers]
-  tasks = {h: make(seed, number, h, pack) for h in hotkeys}
-  replies = await ask_all(wallet, {p: question(tasks[p.hotkey].public(), number, promise) for p in peers if isinstance(p, Peer)}, wait, local)
-  miners = {}
+  tasks = {h: make(seed, number, h, paper) for h in hotkeys}
+  replies = await ask_all(wallet, {p: question(tasks[p.hotkey].public(), tag(secret, p.hotkey)) for p in peers if isinstance(p, Peer)}, wait, local)
+  miners, count = {}, max((len(t.questions) for t in tasks.values()), default=1)
   for h in hotkeys:
     r = replies.get(h) or Reply(error="no address published")
     miners[h] = {"score": score(tasks[h], r.answers())[0]} | ({"error": r.error} if r.error else {"reply": r.body, "signed": r.signed})
-  return {"round": number, "validator": validator, "commitment": promise, "block": block, "beacon": beacon, "secret": secret.hex(), "pack": pack, "miners": miners}
+  return {"round": number, "validator": validator, "commitment": promise, "block": block, "beacon": beacon, "secret": secret.hex(), "paper": paper, "questions": count, "miners": miners}
 
 
 def save(record: dict, folder: str | Path) -> Path:
@@ -43,23 +43,25 @@ def board(records: list[dict]) -> Champion:
   """The standing after these rounds. The records are the validator's only memory, so it survives a restart and anyone can recompute it."""
   champion = Champion()
   for r in records:
-    champion.update({h: m["score"] for h, m in r["miners"].items()})
+    champion.update({h: m["score"] for h, m in r["miners"].items()}, r["questions"])
   return champion
 
 
 def faults(record: dict) -> list[str]:
   """What is wrong with a published round, without asking the chain (`anchor` does that). Rebuilds every task from the seed, checks every signature and scores every reply again."""
-  secret, pack, out = bytes.fromhex(record["secret"]), record["pack"], []
-  seed, promise = mixed(secret, record["beacon"]), commitment(secret, pack)
+  secret, paper, out = bytes.fromhex(record["secret"]), record["paper"], []
+  seed, promise = mixed(secret, record["beacon"]), commitment(secret, paper)
   if promise != record["commitment"]:
-    out.append("the secret and the wording do not match the commitment")
+    out.append("the secret and the paper do not match the commitment")
   for h, m in record["miners"].items():
-    task, reply = make(seed, record["round"], h, pack), Reply(m.get("reply", ""), m.get("signed"), m.get("error", ""))
+    task, reply = make(seed, record["round"], h, paper), Reply(m.get("reply", ""), m.get("signed"), m.get("error", ""))
     if not reply.error:
       try:
-        check(reply, question(task.public(), record["round"], promise), h, record["validator"])
+        check(reply, question(task.public(), tag(secret, h)), h, record["validator"])
       except AuthError as e:
         out.append(f"{h}: {e}")
+    if len(task.questions) != record["questions"]:
+      out.append(f"{h}: the number of questions is not the paper's")
     if abs(score(task, reply.answers())[0] - m["score"]) > 1e-9:
       out.append(f"{h}: the score does not follow from the reply")
   return out

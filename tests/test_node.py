@@ -5,7 +5,7 @@ import pytest
 pytest.importorskip("bittensor")
 from poq import node
 from poq.net import Peer
-from poq.wording import load
+from poq.papers import load
 
 
 def neuron(uid, hotkey, block, axon=None, permit=False, stake=0):
@@ -24,9 +24,10 @@ def test_only_hotkeys_with_a_permit_and_enough_stake_may_ask():
   assert node.validators(META) == {"me", "odd"} and node.validators(META, 10) == {"me"}
 
 
-def test_a_wording_pack_is_used_once():
-  a, b = load("wording/used_1.json"), load("wording/used_2.json")
-  assert node.fresh([a, b], [{"pack": a}]) == b and node.fresh([a], [{"pack": a}]) is None
+def test_a_paper_is_used_once():
+  a = load("papers/used_1.json")
+  b = a | {"title": "Another title"}
+  assert node.fresh([a, b], [{"paper": a}]) == b and node.fresh([a], [{"paper": a}]) is None
 
 
 def test_a_miner_listens_before_it_publishes_its_address():

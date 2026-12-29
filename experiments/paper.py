@@ -1,6 +1,6 @@
-"""Tests one wording pack: python -m experiments.pack PACK.json ROUNDS [STUDIED.json ...]
+"""Tests one paper: python -m experiments.paper PAPER.json ROUNDS [STUDIED.json ...]
 
-Code without a model studies the other packs and must fail on this one. If POQ_MODEL_URL is set, a miner with that model must do well."""
+Code without a model studies the other papers and must do badly on this one. If POQ_MODEL_URL is set, a miner with that model must do well."""
 import collections
 import os
 import statistics
@@ -8,21 +8,21 @@ import sys
 
 from poq import miner, writer
 from poq.score import reply
-from poq.strategies import learned
+from poq.strategies import without_model
 from poq.tasks import make
-from poq.wording import load, problems
+from poq.papers import load, problems
 
-pack, rounds, studied = load(sys.argv[1]), int(sys.argv[2]), [load(p) for p in sys.argv[3:]]
-print("problems", problems(pack, studied))
+paper, rounds, studied = load(sys.argv[1]), int(sys.argv[2]), [load(p) for p in sys.argv[3:]]
+print("problems", problems(paper, studied))
 if studied:
-  play = learned(studied)
-  tasks = [make(b"pack", n, "miner", pack) for n in range(400)]
+  play = without_model(studied)
+  tasks = [make(b"paper", n, "miner", paper) for n in range(400)]
   print("no model, studied the others: %.2f" % statistics.mean(reply(t, play(t, None, {}))[0] for t in tasks))
 if os.environ.get("POQ_MODEL_URL"):
   ask = writer.server(os.environ["POQ_MODEL_URL"], os.environ.get("POQ_MODEL", "default"), os.environ.get("POQ_MODEL_KEY", ""))
   marks, reasons = [], collections.Counter()
   for n in range(rounds):
-    task = make(b"model", n, "miner", pack)
+    task = make(b"model", n, "miner", paper)
     given = miner.answers(task.public(), ask)
     mark, why = reply(task, given)
     marks.append(mark)

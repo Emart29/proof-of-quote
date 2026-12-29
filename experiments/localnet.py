@@ -3,8 +3,8 @@
 Start the chain first; it runs the same release as the test network:
 docker run --rm -p 127.0.0.1:9944:9944 ghcr.io/raofoundation/subtensor-localnet:v603
 
-Everything is real except the honest miners' skill: they know the wording, and miss a set share of the questions. Their keys are the
-chain's public test keys. The wording is used again each round, which a real validator never does."""
+Everything is real except the honest miners' skill: they know the paper, and miss a set share of the questions. Their keys are the
+chain's public test keys. The paper is used again each round, which a real validator never does."""
 import asyncio
 import random
 import socket
@@ -17,11 +17,11 @@ import bittensor as bt
 from bittensor.sp_core import Keypair
 
 from poq import anchor, node, rounds
-from poq.strategies import learned, quote
+from poq.strategies import knowing, quote
 from poq.tasks import Question, Task
-from poq.wording import load
+from poq.papers import load
 
-PACK = load("wording/model_1.json")
+PAPER = load("papers/used_1.json")
 URL = "ws://127.0.0.1:9944"
 LAST: dict = {}  # what the strongest miner answered last, for the one that copies
 
@@ -32,7 +32,7 @@ def wallet(name: str) -> SimpleNamespace:
 
 
 def knows(skill: float, name: str):
-  play, rng = learned([PACK]), random.Random(name)
+  play, rng = knowing(PAPER), random.Random(name)
 
   def answers(task: dict) -> list:
     out = play(Task(task["document"], [Question(q) for q in task["questions"]]), rng, {})
@@ -100,7 +100,7 @@ async def main(count: int) -> None:
         break
     records: list[dict] = []
     for _ in range(count):
-      await node.round_once(client, owner, netuid, folder, PACK, records, 5, True)
+      await node.round_once(client, owner, netuid, folder, PAPER, records, 5, True)
     await ready(client, bt.SetWeights(netuid=netuid, uids=[(await node.subnet(client, netuid)).by_hotkey(rounds.board(records).champion).uid], weights=[1.0]), owner, "last weights")
     await asyncio.sleep(8)  # two epochs of the local chain
     meta = await node.subnet(client, netuid)
@@ -113,7 +113,7 @@ async def main(count: int) -> None:
     print("faults found on the chain:", await anchor.faults(URL, netuid, again) or "none")
     # the validator now cheats: it makes a promise, does not like the block hash, and makes another
     await anchor.post(client, owner, netuid, anchor.text(netuid, count, "0" * 64))
-    await node.round_once(client, owner, netuid, folder, PACK, records, 5, True)
+    await node.round_once(client, owner, netuid, folder, PAPER, records, 5, True)
     print("after a dropped promise:", await anchor.faults(URL, netuid, records))
     for t in tasks:
       t.cancel()

@@ -26,9 +26,11 @@ validator                                   miners
    | 5. score -> set weights on chain          |
 ```
 
-**Query.** Each round a seed and a fresh wording pack make a document, questions and hidden answers. Every miner gets the same sentences and the same questions, with its own facts inside: other fees, dates, names, and other gaps. The validator posts one hash of its secret and the wording on the chain before the round, and publishes both after it, so anyone can rebuild the tasks and check the scores.
+**Query.** Each round uses a fresh paper: a document such as a lease, a leave policy or an event plan, with its facts still open. A secret seed fills in the values, and each miner gets its own: the same sentences and questions, other fees, dates and names, and other gaps. The validator posts one hash of its secret and the paper on the chain before the round, and publishes both after it, so anyone can rebuild the tasks and check the scores.
 
-**Wording.** A language model on the validator's side words the sentences (`poq/writer.py`), and code checks them (`poq/wording.py`): the site and the value stand where they should, and no sentence is close to a published one. Code cannot judge meaning, so a reader model must then pick the right value out of four that look alike. Sentences it cannot answer from are thrown away. Facts come in pairs with the same kind of value, such as days of notice and days to pay, so the look of a value does not give the answer away. The model never decides a fact, an answer or a score. A pack is used for one round.
+**Papers.** A language model on the validator's side writes them (`poq/writer.py`). It invents an organisation, its people and a set of facts, and words each fact three ways: a sentence that states it, a reader's question, and a sentence with a value that does not hold, such as a fee that was planned and dropped. Code checks the form (`poq/papers.py`) and refuses sentences close to published ones. Then a reader model must find every value in the finished document, and must say so when the sentence is missing. Facts it gets wrong are thrown away. The model never decides a value, an answer or a score. A paper is used for one round.
+
+**A scored question looks like a customer's.** Miners could otherwise work hard in the rounds and be lazy for customers. So both have the same form and one to eight questions. A question carries no round number and no promise, only a tag that looks random; for a scored one it follows from the round's secret, which is published later. Rounds come at random moments, and the next promise goes out as soon as a round ends, so the chain does not tell when a question is a test. Values within a document move together: dates keep their order and prices stay in proportion.
 
 **Answer.** For each question a miner returns a value with one to three quotes, each with its place in the document, or declines because the document does not say.
 
@@ -38,7 +40,7 @@ validator                                   miners
 |---|---|
 | Right value, and an exact quote from the sentence that states it | 1, less when the quotes run much longer than that sentence |
 | Declined, and the document really does not say | 1 |
-| Declined, but the document says | a small loss, set so that declining everything earns exactly nothing |
+| Declined, but the document says | -0.33, set so that declining everything earns nothing on average |
 | Wrong value, an invented quote, or a quote that does not show the value | -0.5 |
 
 **Reward.** One miner is paid: the champion. A challenger takes its place only by being better, proved over the rounds both have played (up to 300), with more proof asked when there are more challengers. Among equals, the one that registered first stays. A mean below 0.2 earns nothing.
@@ -47,7 +49,7 @@ validator                                   miners
 
 Questions and answers are plain web requests signed with each side's hotkey (`poq/net.py`, using `bittensor.http_auth`). A miner answers only hotkeys with a validator permit, and a question seen by someone else cannot be sent again.
 
-The miner signs its answer together with the hash of the question, and the question holds the round's commitment. So once a round is published, with its secret, wording and signed answers, anyone can check it:
+The miner signs its answer together with the hash of the question, and the question holds a tag made from the round's secret. So once a round is published, with its secret, paper and signed answers, anyone can check it:
 
 ```bash
 python -m poq.rounds rounds/
@@ -71,42 +73,42 @@ A miner that is slow, offline or sends nonsense gets the lowest score for that r
 
 | Miner, in order of registration | Mean score | Share of the miner reward on the chain |
 |---|---|---|
-| Declines everything | 0.00 | 0% |
-| Invents quotes | -0.12 | 0% |
-| Quotes the whole document | 0.27 | 0% |
-| Copies the strongest miner | -0.23 | 0% |
+| Declines everything | 0.17 | 0% |
+| Invents quotes | -0.23 | 0% |
+| Quotes the whole document | 0.33 | 0% |
+| Copies the strongest miner | -0.30 | 0% |
 | Registered, but offline | -0.50 | 0% |
-| Weak (70% right) | 0.61 | 0% |
-| Strong (95% right) | 0.95 | 100% |
+| Weak (70% right) | 0.69 | 0% |
+| Strong (95% right) | 0.92 | 100% |
 
-The real miner command with the 7B model behind it also ran for two rounds on this chain and scored 0.81 in each.
+The real validator and miner commands, with the 7B model behind the miner, also played a round on this chain. All 3 questions were right.
 
-The two that change quotes are given the right values and know when to decline, so they score higher than a real cheat would.
+Declining everything earns nothing on average (0.00 over 1,800 rounds below); over 22 rounds luck still shows. The two that change quotes are given the right values and know when to decline, so they score higher than a real cheat would.
 
 ## Does cheating pay?
 
-`python -m experiments.cheaters 300 6` runs 300 rounds with 6 seeds. The model miners are simulated at a set error rate. "Studied old wording" is real code without a model that has learned an earlier pack.
+`python -m experiments.cheaters 300 6` runs 300 rounds with 6 seeds. The model miners are simulated at a set error rate. "Code without a model" is real code: it finds the sentence that shares the question's rare words, and it has learned from other papers which words come with values that do not hold.
 
 | Miner | Mean score | Reward |
 |---|---|---|
 | Strong model (simulated, 95% right) | 0.93 | 100% |
-| Good model (simulated, 85% right) | 0.78 | 0% |
-| Weak model (simulated, 65% right) | 0.49 | 0% |
+| Good model (simulated, 85% right) | 0.77 | 0% |
+| Weak model (simulated, 65% right) | 0.48 | 0% |
+| Code without a model | 0.41 | 0% |
+| Copies the strongest miner | 0.01 | 0% |
 | Declines everything | 0.00 | 0% |
-| Copies the strongest miner | -0.03 | 0% |
-| Quotes the whole document | -0.11 | 0% |
-| Studied old wording, no model | -0.21 | 0% |
-| Replays old answers | -0.37 | 0% |
-| Quotes something unrelated | -0.48 | 0% |
+| Quotes the whole document | -0.09 | 0% |
+| Replays old answers | -0.48 | 0% |
+| Quotes something unrelated | -0.50 | 0% |
 | Invents quotes | -0.50 | 0% |
 
-If all miners got the same facts, as in a plain design, the copying miner would score 0.89 and, having registered first, take the whole reward.
+If all miners got the same facts, as in a plain design, the copying miner would score 0.95 and, having registered first, take the whole reward.
 
 ## Two attacks on our first design
 
 `python -m experiments.attacks` measures both.
 
-**Studying the sentences.** Code that has learned a wording pack scores 1.00 on that pack without any model. On a pack it has not seen it scores -0.21 and -0.30 (200 rounds each), which is why a pack is used once.
+**Studying the papers.** Code that has seen a paper scores 1.00 on it without any model, which is why a paper is used once.
 
 **One operator, many miners.** The first design paid every miner by its score. Here an operator's miners face four rivals of the same skill, each owner registering at a random moment (40 runs of 300 rounds):
 
@@ -117,32 +119,32 @@ If all miners got the same facts, as in a plain design, the copying miner would 
 | 5 | 55% | 21% |
 | 10 | 71% | 21% |
 
-The champion never changed hands between equal miners in these runs. A better miner that registers last does win: at 95% right against 85%, in all 20 runs, after 52 rounds (median).
+The champion never changed hands between equal miners in these runs. A better miner that registers last does win: at 95% right against 85%, in all 20 runs, after 98 rounds (median). A round counts as much as it has questions.
 
-## Wording written by a model
+## Is a model worth it?
 
-`wording/model_1.json` was written by Qwen2.5 7B, a free model running on four processor cores without a graphics card. `python -m experiments.pack` then tested it, next to a pack written by hand to be harder:
+`papers/used_1.json` was written by hand. The other two were written by Qwen2.5 7B, a free model running on four processor cores without a graphics card, in 14 and 17 minutes. `python -m experiments.paper` tested all three:
 
-| Miner | Pack written by the model | Pack written by hand |
+| Paper | Code without a model (300 rounds) | The 7B model with our miner code (8 rounds) |
 |---|---|---|
-| No model, studied the published packs (400 rounds) | 0.09 | -0.20 |
-| The same 7B model with our miner code (10 and 6 rounds) | 0.76 | 0.58 |
+| Plot agreement of a gardening club, by hand | 0.56 | 0.94 |
+| Tender summary of a bakery chain | 0.20 | 0.90 |
+| Customer FAQ of a ferry operator | 0.47 | 0.89 |
 
-The miner without a model stays under the 0.2 that earns anything. The model miner got 67 of 80 questions right on the first pack and 34 of 48 on the second. Its most common mistake was to take a value that was refused or is out of date.
+The model miner got 88 of 96 questions right. Half of its mistakes were a value that no longer holds, given where the document does not say what does.
 
-These are few rounds with one small model, which also wrote and proofread the first pack.
+These are few rounds with one small model, which also wrote and proofread two of the papers.
 
 ## Limits
 
-- **Miners can tell a customer's question from a scored one.** Scored documents follow a set pattern, so a miner could work hard in the rounds and be lazy for customers. Making the scored documents look like real ones is the next thing to improve.
-
+- **A scored question may still give itself away.** We have not measured how well a miner could tell papers from real customers' documents. Papers are shorter than many real documents, all written by one model, and list more false values than most. Two miners that compare notes can tell at once: a customer's document is the same for both, a paper has other values for each. Rounds that go to every miner at the same moment show the same thing.
 - **A validator can still say that a miner did not reply.** A signature proves what was answered, not that nothing was. Several validators would make this visible, since each keeps its own rounds.
 - **The maker of a block has some say in its hash.** A validator that also makes that block, or works with whoever does, could still influence a seed. Promises made before the first published round are not checked.
-
-- **Small improvements are slow to win.** At 90% right against 85%, the better miner became champion in 8 of 20 runs within 300 rounds; at 88%, in none. More questions per round would help.
+- **Code without a model earns points.** Documents that read naturally are easier for it than our first ones, on which it scored 0.09 or less. It stays well behind a model, but it would be paid if no better miner took part.
+- **Small improvements are slow to win.** At 90% right against 85%, the better miner became champion in 2 of 20 runs within 300 rounds; at 88%, in none. Rounds as small as a customer's request made this slower: with eight questions in every round, 95% against 85% took 52 rounds.
 - **One miner takes the whole reward.** That removes the gain from copies, and it also leaves nothing for honest miners in second place.
-- **Wording from a small model is plain, and sometimes awkward.** Code without a model does better on it (0.09) than on the pack written by hand (-0.20). A few questions are unclear although the reader answered them, such as asking for the "theoretical limit for racks". A stronger writer, or a different model as the reader, has not been tried.
-- **Within a round, wording is known to whoever receives it.** A miner that has a model learn the patterns during the round is doing the work the subnet asks for.
+- **Papers from a small model are plain, and sometimes odd.** A stronger writer, or a different model as the reader, has not been tried.
+- **Within a round, a paper is known to whoever receives it.** A miner that has a model study it during the round is doing the work the subnet asks for.
 
 ## Who would use it
 
@@ -154,7 +156,7 @@ These are few rounds with one small model, which also wrote and proofread the fi
 
 ![The demo page: a rental document with two quoted sentences highlighted, and three answers beside it](docs/demo.png)
 
-`poq/api.py` sends a document and up to five questions to the best miners, the champion first, and shows only answers that code can confirm: the quote is word for word in the document, and it contains the answer. The answer that most miners gave wins, and the best miner decides a tie.
+`poq/api.py` sends a document and up to eight questions to the best miners, the champion first, and shows only answers that code can confirm: the quote is word for word in the document, and it contains the answer. The answer that most miners gave wins, and the best miner decides a tie.
 
 ```bash
 python -m poq.api --network test --netuid N --wallet W --hotkey H --rounds rounds/
@@ -171,9 +173,9 @@ The check proves that the words are in the document. It cannot prove that they a
 
 | When | Step |
 |---|---|
-| Dec 2026 | Design, task maker, wording written by a model, scorer, weights, model-backed miner, cheating experiments (done) |
+| Dec 2026 | Design, task maker, papers written by a model, scorer, weights, model-backed miner, cheating experiments (done) |
 | Dec 2026 | Miner and validator over signed web requests (`bittensor.http_auth`, SDK 11); honest and cheating miners on a local chain (done) |
-| Dec 2026 | Demo API and page, with proofs that can be checked (done) |
+| Dec 2026 | Demo API and page, with proofs that can be checked; scored questions that look like customers' (done) |
 | Jan 12–16 | Testnet registration (NetUID), documentation |
 | Jan 19 | Final submission: repository, NetUID, demo video, pitch |
 
@@ -188,22 +190,22 @@ python -m experiments.cheaters 300 6
 python -m experiments.attacks
 ```
 
-To write a wording pack and test it, name any server that speaks the OpenAI chat format (`POQ_MODEL_KEY` if it needs a key):
+To write a paper and test it, name any server that speaks the OpenAI chat format (`POQ_MODEL_KEY` if it needs a key), and the published papers it must differ from:
 
 ```bash
 export POQ_MODEL_URL=http://127.0.0.1:8123/v1 POQ_MODEL=qwen2.5-7b-instruct
-python -m poq.writer new.json wording/used_1.json wording/used_2.json wording/model_1.json
-python -m experiments.pack new.json 10 wording/used_1.json wording/used_2.json wording/model_1.json
+python -m poq.writer new.json papers/used_*.json
+python -m experiments.paper new.json 10 papers/used_*.json
 ```
 
 To run a node on a subnet, with a registered hotkey:
 
 ```bash
 python -m poq.node miner --network test --netuid N --wallet W --hotkey H --ip PUBLIC_IP --port 8091
-python -m poq.node validator --network test --netuid N --wallet W --hotkey H --packs packs/ --rounds rounds/
+python -m poq.node validator --network test --netuid N --wallet W --hotkey H --papers unused/ --rounds rounds/
 ```
 
-The miner uses the model named by the same `POQ_MODEL_` settings. The validator needs a new wording pack for every round and waits when there is none. For the local-chain experiment, start the chain first:
+The miner uses the model named by the same `POQ_MODEL_` settings. The validator needs a new paper for every round and waits when there is none. For the local-chain experiment, start the chain first:
 
 ```bash
 docker run --rm -p 127.0.0.1:9944:9944 ghcr.io/raofoundation/subtensor-localnet:v603

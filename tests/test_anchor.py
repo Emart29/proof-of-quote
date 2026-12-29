@@ -9,9 +9,10 @@ from bittensor.sp_core import Keypair
 
 from poq import anchor
 from poq.tasks import mixed
-from poq.wording import load
+from poq.papers import load
 
-PACK, OTHER = load("wording/used_1.json"), load("wording/used_2.json")
+PAPER = load("papers/used_1.json")
+OTHER = PAPER | {"title": "Another title"}
 
 
 V, X = (Keypair.create_from_uri(u) for u in ("//V", "//X"))
@@ -53,10 +54,10 @@ def test_the_same_secret_gives_another_seed_with_another_block():
 
 
 def test_a_restart_keeps_the_promise(tmp_path):
-  one = anchor.secret(tmp_path / "rounds", 3, PACK)
+  one = anchor.secret(tmp_path / "rounds", 3, PAPER)
   kept = tmp_path / "rounds.secret"
   assert anchor.secret(tmp_path / "rounds", 3, OTHER) == one and kept.stat().st_mode & 0o777 == 0o600
-  assert anchor.secret(tmp_path / "rounds", 4, OTHER)[0] != one[0] and json.loads(kept.read_text())["pack"] == OTHER
+  assert anchor.secret(tmp_path / "rounds", 4, OTHER)[0] != one[0] and json.loads(kept.read_text())["paper"] == OTHER
   assert not (tmp_path / "rounds").exists()  # the secret is never among the published files
 
 

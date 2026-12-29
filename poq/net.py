@@ -1,7 +1,7 @@
 """Signed questions and answers between a validator and its miners, over plain HTTP (`bittensor.http_auth`, btauth/1).
 
-The validator signs each question. The miner signs its reply together with the hash of the question it answers. That question holds the
-round's commitment, so with a published reply anyone can check what was asked, what was answered, and that the hidden seed was not
+The validator signs each question. The miner signs its reply together with the hash of the question it answers. The question holds a
+tag that follows from the round's secret, so with a published reply anyone can check what was asked, what was answered, and that the hidden seed was not
 swapped afterwards."""
 from __future__ import annotations
 
@@ -43,9 +43,10 @@ class Reply:
       return None
 
 
-def question(task: dict, round_number: int, commitment: str) -> bytes:
-  """The same bytes every time, so that anyone who rebuilds the task gets the same hash."""
-  return json.dumps({"round": round_number, "commitment": commitment} | task, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+def question(task: dict, tag: str) -> bytes:
+  """The same bytes every time, so that anyone who rebuilds the task gets the same hash. A customer's question has a random tag, a scored
+  one a tag that follows from the round's secret (`tasks.tag`), so a miner cannot tell them apart until the secret is published."""
+  return json.dumps({"tag": tag} | task, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
 
 
 def _reply_path(asked: bytes) -> str:

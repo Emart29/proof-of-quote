@@ -1,38 +1,42 @@
+import json
 import random
+import re
 
 import pytest
 
-from experiments.cheaters import NEW, OLD, STRONGEST, run
+from experiments.cheaters import NO_MODEL, PAPERS, STRONGEST, run
 from poq import strategies as s
 from poq.score import _whole, exact, question, reply
-from poq.tasks import commitment, make
+from poq.tasks import MOST, Question, commitment, make
 from poq.weights import LEAST, Champion
-from poq.wording import MEANS, problems
+from poq.papers import MONTHS, fault, problems, value
 
+PAPER = PAPERS[0]
 SEED = b"a secret of the validator"
-TASK = make(SEED, 1, "miner-a", NEW)
+TASK = make(SEED, 8, "miner-a", PAPER)
 
 
 def test_task_can_be_rebuilt_and_facts_are_where_it_says():
-  assert make(SEED, 1, "miner-a", NEW) == TASK and make(SEED, 2, "miner-a", NEW) != TASK
-  assert commitment(SEED, NEW) == commitment(SEED, dict(reversed(NEW.items()))) != commitment(SEED, OLD) != commitment(SEED + b"x", OLD)
+  assert make(SEED, 8, "miner-a", PAPER) == TASK and make(SEED, 2, "miner-a", PAPER) != TASK
+  assert commitment(SEED, PAPER) == commitment(SEED, dict(reversed(PAPER.items()))) != commitment(SEED + b"x", PAPER)
   for n in range(50):
-    task = make(SEED, n, "m", NEW)
-    assert sum(q.value is None for q in task.questions) == 2
+    task = make(SEED, n, "m", PAPER)
+    assert 1 <= len(task.questions) <= MOST
     for q in task.questions:
       assert q.value is None or q.value in task.document[q.start:q.end]
 
 
 def test_miners_get_the_same_questions_and_other_facts():
-  other = make(SEED, 1, "miner-b", NEW)
+  other = make(SEED, 8, "miner-b", PAPER)
   assert [q.text for q in other.questions] == [q.text for q in TASK.questions]
-  assert other.document != TASK.document and len(other.document.split()) == pytest.approx(len(TASK.document.split()), rel=0.1)
+  assert other.document != TASK.document and len(other.document.split()) == pytest.approx(len(TASK.document.split()), rel=0.35)
   assert not {"value", "start"} & set(TASK.public())
 
 
 def test_perfect_reply_scores_one_and_declining_everything_scores_nothing():
   assert reply(TASK, s.simulated(1.0)(TASK, random.Random(0), {}))[0] == 1.0
-  assert reply(TASK, s.declines(TASK, None, {}))[0] == pytest.approx(0)
+  tasks = [make(SEED, n, "m", PAPER) for n in range(3000)]
+  assert abs(sum(reply(t, s.declines(t, None, {}))[0] for t in tasks) / len(tasks)) < 0.04
 
 
 def test_exact_quotes_only():
@@ -47,7 +51,7 @@ def test_value_must_stand_alone_in_the_quote():
   assert _whole("$1,200", "was $1,200.") and _whole("99.5%", "of 99.5%.") and not _whole("9.5%", "of 99.5%")
 
 
-@pytest.mark.parametrize("junk", [None, [], "x", [None] * 3, {"a": 1}, [1] * 8, [{"value": 3, "quotes": []}] * 8, [{"value": "x", "quotes": [None]}] * 8, [{"value": "x", "quotes": "y"}] * 8])
+@pytest.mark.parametrize("junk", [None, [], "x", [None] * 3, {"a": 1}, [1] * len(TASK.questions), [{"value": 3, "quotes": []}] * len(TASK.questions), [{"value": "x", "quotes": [None]}] * len(TASK.questions), [{"value": "x", "quotes": "y"}] * len(TASK.questions)])
 def test_junk_replies_never_crash_or_earn(junk):
   assert reply(TASK, junk)[0] <= 0
 
@@ -56,7 +60,7 @@ def test_quote_from_a_rejected_value_does_not_prove_the_answer():
   q = next(q for q in TASK.questions if q.value)
   doc = TASK.document + f" The earlier figure was {q.value}."
   a = doc.rindex(q.value)
-  assert question(doc, q, {"value": q.value, "quotes": [s.quote(doc, a, a + len(q.value))]}, 0)[1] == "right value, but no quote shows it"
+  assert question(doc, q, {"value": q.value, "quotes": [s.quote(doc, a, a + len(q.value))]})[1] == "right value, but no quote shows it"
 
 
 def test_only_the_strongest_miner_is_paid():
@@ -64,10 +68,33 @@ def test_only_the_strongest_miner_is_paid():
   assert paid[STRONGEST] > 0.99
 
 
-def test_studying_published_wording_only_helps_on_that_wording():
-  play = s.learned([OLD])
-  mean = lambda pack: sum(reply(t, play(t, None, {}))[0] for n in range(40) for t in [make(SEED, n, "m", pack)]) / 40
-  assert mean(OLD) > 0.9 and mean(NEW) < 0.2
+def test_code_without_a_model_does_worse_than_a_model_and_a_paper_seen_before_is_worth_everything():
+  _, mean = run(3, 60)
+  assert mean[NO_MODEL] < mean[list(mean)[-2]]
+  tasks = [make(SEED, n, "m", PAPER) for n in range(40)]
+  assert min(reply(t, s.knowing(PAPER)(t, None, {}))[0] for t in tasks) == 1.0  # so a paper is used once
+
+
+def test_values_of_one_document_make_sense_together():
+  lease = json.loads(json.dumps(PAPER))
+  begins, ends = lease["facts"]["start"]["says"].split("{v}")[0], lease["facts"]["meeting"]["says"].split("{v}")[0]
+  for n in range(30):
+    text = make(SEED, n, "m", lease).document
+    if begins in text and ends in text:
+      day = lambda before: (lambda d, m, y: (int(y[:4]), MONTHS.index(m), int(d)))(*text.split(before)[1].split()[:3])
+      assert day(begins) < day(ends)
+
+
+@pytest.mark.parametrize("kind, like, pattern", [("money", "$12,400", r"\$\d{1,2},\d00"), ("percent", "2.5%", r"\d\.\d%"), ("time", "23:30", r"2\d:\d\d"), ("count", "2 doors", r"\d+ doors"), ("days", "3 days", r"\d+ days"), ("date", "31 January 2026", r"\d+ [A-Z][a-z]+ 202[56]")])
+def test_new_values_look_like_the_writers(kind, like, pattern):
+  drawn = {value(kind, like, random.Random(n), PAPER["names"]) for n in range(200)}
+  assert len(drawn) > 4 and all(re.fullmatch(pattern, v) for v in drawn), drawn
+
+
+def test_a_number_without_its_unit_is_right():
+  q = Question("How long?", "45 days", 0, 18)
+  mark = lambda v: question("Notice is 45 days.", q, {"value": v, "quotes": [s.quote("Notice is 45 days.", 0, 18)]})[0]
+  assert mark("45") == mark("45 days") == 1 and mark("45 weeks") == mark("4") == -0.5
 
 
 def rounds(board, count, draw):
@@ -85,6 +112,13 @@ def test_equal_copies_never_replace_the_champion_and_a_better_miner_does():
   assert board.weights() == {"first": 0.0, "better": 1.0}
 
 
+def test_a_round_counts_as_much_as_it_has_questions():
+  board = Champion()
+  for n in range(30):
+    board.update({"wins the short rounds": float(n % 2), "wins the long ones": float(1 - n % 2)}, 1 if n % 2 else 7)
+  assert board.mean("wins the long ones") == 7 / 8 and board.champion == "wins the long ones"
+
+
 def test_champion_that_stops_answering_loses_its_place():
   board = Champion()
   assert rounds(board, 30, {"first": lambda: 0.9, "second": lambda: 0.9}) == "first"
@@ -92,10 +126,18 @@ def test_champion_that_stops_answering_loses_its_place():
   assert rounds(board, 1, {"first": lambda: 0.9}) == "first"  # the other left the subnet
 
 
-def test_wording_packs_are_checked():
-  assert problems(OLD) == problems(NEW, [OLD]) == []
-  assert len(problems(OLD, [OLD])) > 40  # published wording is refused
-  bad = {k: dict(v) for k, v in NEW.items()}
-  bad["fee"] = {"says": ["{s} costs money."], "asks": ["What about {v}?"], "nots": ["{s} {v} {x}"]}
-  del bad["owner"]
-  assert len(problems(bad)) == 4 and problems({}) == [f"{k}: incomplete" for k in MEANS]
+def test_papers_are_checked():
+  assert all(problems(p) == [] for p in PAPERS)
+  assert len(problems(PAPER, [PAPER])) >= 3 * len(PAPER["facts"])  # published sentences are refused
+  bad = json.loads(json.dumps(PAPER))
+  bad["facts"]["rent"] |= {"says": "It costs money.", "asks": "What about {v}?", "like": "a lot"}
+  del bad["facts"]["books"]
+  assert len(problems(bad)) == 4
+  assert all(problems(x) for x in ({}, {"facts": []}, PAPER | {"title": 5}, PAPER | {"names": {"first": ["Al"], "last": []}}))
+
+
+@pytest.mark.parametrize("part, kind, text", [("says", "money", "It costs ${v} a year in total."), ("says", "days", "It takes {v} days to leave the site."), ("says", "money", "It fell from 9 to {v} last week."),
+                                              ("says", "money", "Both {v} and {v} are due."), ("not", "date", "It began on Monday {v} at last."), ("says", "time", "The gate shuts at {v} pm each day."),
+                                              ("asks", "", "Is it {v} at the gate?"), ("asks", "", "Tell me about the gate."), ("plain", "", "One line. And another."), ("says", "money", None)])
+def test_form_faults(part, kind, text):
+  assert fault(part, text, kind)

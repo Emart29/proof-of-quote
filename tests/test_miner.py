@@ -1,11 +1,11 @@
 from poq import miner
 from poq.score import reply
 from poq.tasks import make
-from poq.wording import load
+from poq.papers import load
 
 
 def test_a_model_that_reads_well_scores_full_marks():
-  task = make(b"m", 1, "miner", load("wording/used_1.json"))
+  task = make(b"m", 2, "miner", load("papers/used_1.json"))
   right = {q.text: q.value for q in task.questions}
 
   def ask(message, temperature):
@@ -16,10 +16,11 @@ def test_a_model_that_reads_well_scores_full_marks():
     question = message.split("Question: ")[1].split("\n")[0]
     return f'"{right[question]}."' if right[question] else "Not stated."
   assert reply(task, miner.answers(task.public(), ask)) == (1.0, ["proved" if q.value else "declined, rightly" for q in task.questions])
+  assert len(right) > 4 and None in right.values()
 
 
 def test_a_value_the_document_does_not_have_is_not_sent():
-  task = make(b"m", 1, "miner", load("wording/used_1.json"))
+  task = make(b"m", 2, "miner", load("papers/used_1.json"))
   assert miner.answers(task.public(), lambda m, t: "12 bananas") == [{"declined": True}] * len(task.questions)
 
 
@@ -35,5 +36,5 @@ def test_one_person_in_two_roles_gets_the_right_quote():
 
 
 def test_a_unit_that_the_model_leaves_out_is_taken_from_the_sentence():
-  got = miner.answers({"document": "At Ivel the count is 176 racks.", "questions": ["How many racks stand at Ivel?"]}, lambda m, t: "176")
-  assert got[0]["value"] == "176 racks"
+  for text, short, full in (("You have 14 days to pay.", "14", "14 days"), ("The fee is $1,850 and rises.", "1,850", "$1,850"), ("Members get 15% off.", "15", "15%")):
+    assert miner.answers({"document": text, "questions": ["What is it?"]}, lambda m, t: short)[0]["value"] == full

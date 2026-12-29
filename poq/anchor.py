@@ -1,6 +1,6 @@
 """Ties each round's seed to a block that did not exist when the validator made its promise.
 
-The validator posts the hash of its secret and wording on the chain. The seed is that secret mixed with the hash of a block DELAY blocks
+The validator posts the hash of its secret and paper on the chain. The seed is that secret mixed with the hash of a block DELAY blocks
 later, so trying many secrets is useless: nobody knows what they lead to until it is too late to choose another.
 
 Checking published rounds against the chain: python -m poq.anchor FOLDER --network test --netuid N"""
@@ -33,22 +33,22 @@ def text(netuid: int, number: int, promise: str) -> str:
   return f"poq {netuid} {number} {promise}"
 
 
-def secret(folder: str | Path, number: int, pack: dict) -> tuple[bytes, dict]:
-  """The secret and wording of the round to play. They are kept in a file next to `folder` until the round is published, so that a
+def secret(folder: str | Path, number: int, paper: dict) -> tuple[bytes, dict]:
+  """The secret and paper of the round to play. They are kept in a file next to `folder` until the round is published, so that a
   validator that stops halfway goes on with the same promise instead of a new one."""
   path = Path(folder).resolve().with_name(Path(folder).resolve().name + ".secret")
   if path.exists():
     kept = json.loads(path.read_text(encoding="utf-8"))
     if kept["round"] == number:
-      return bytes.fromhex(kept["secret"]), kept["pack"]
-  kept = {"round": number, "secret": secrets.token_hex(32), "pack": pack}
+      return bytes.fromhex(kept["secret"]), kept["paper"]
+  kept = {"round": number, "secret": secrets.token_hex(32), "paper": paper}
   path.parent.mkdir(parents=True, exist_ok=True)
   part = path.with_suffix(".part")
   part.unlink(missing_ok=True)
   with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
     json.dump(kept, f)
   part.replace(path)
-  return bytes.fromhex(kept["secret"]), pack
+  return bytes.fromhex(kept["secret"]), paper
 
 
 async def post(client, wallet, netuid: int, words: str) -> int:
