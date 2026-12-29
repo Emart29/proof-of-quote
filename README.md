@@ -4,7 +4,7 @@ A Bittensor subnet for answers you can check. Miners answer questions about a se
 
 Built for the 2026 Bittensor Global Hackathon, Track 1: Build a Subnet.
 
-> **Status (Dec 29, 2026): core written, not on a chain yet.** The task maker, the scorer, the weights and the cheating experiment run and are tested. Still to come: the call to the model that writes the wording, the network layer, a model-backed miner, local-chain tests and testnet registration.
+> **Status (Dec 29, 2026): core written, not on a chain yet.** The task maker, the step where a model writes the wording, the scorer, the weights, a model-backed miner and the cheating experiments run and are tested. Still to come: the network layer, local-chain tests and testnet registration.
 
 ## The problem
 
@@ -28,7 +28,7 @@ validator                                   miners
 
 **Query.** Each round a secret seed and a fresh wording pack make a document, questions and hidden answers. Every miner gets the same sentences and the same questions, with its own facts inside: other fees, dates, names, and other gaps. The validator publishes one hash of the seed and the wording before the round, and both after it, so anyone can rebuild the tasks and check the scores.
 
-**Wording.** A language model on the validator's side words the sentences, and code checks them (`poq/wording.py`): the site and the value stand where they should, and no sentence is close to a published one. Facts come in pairs with the same kind of value, such as days of notice and days to pay, so the look of a value does not give the answer away. The model never decides a fact, an answer or a score. A pack is used for one round.
+**Wording.** A language model on the validator's side words the sentences (`poq/writer.py`), and code checks them (`poq/wording.py`): the site and the value stand where they should, and no sentence is close to a published one. Code cannot judge meaning, so a reader model must then pick the right value out of four that look alike. Sentences it cannot answer from are thrown away. Facts come in pairs with the same kind of value, such as days of notice and days to pay, so the look of a value does not give the answer away. The model never decides a fact, an answer or a score. A pack is used for one round.
 
 **Answer.** For each question a miner returns a value with one to three quotes, each with its place in the document, or declines because the document does not say.
 
@@ -79,11 +79,24 @@ If all miners got the same facts, as in a plain design, the copying miner would 
 
 The champion never changed hands between equal miners in these runs. A better miner that registers last does win: at 95% right against 85%, in all 20 runs, after 52 rounds (median).
 
+## Wording written by a model
+
+`wording/model_1.json` was written by Qwen2.5 7B, a free model running on four processor cores without a graphics card. `python -m experiments.pack` then tested it, next to a pack written by hand to be harder:
+
+| Miner | Pack written by the model | Pack written by hand |
+|---|---|---|
+| No model, studied the published packs (400 rounds) | 0.09 | -0.20 |
+| The same 7B model with our miner code (10 and 6 rounds) | 0.76 | 0.58 |
+
+The miner without a model stays under the 0.2 that earns anything. The model miner got 67 of 80 questions right on the first pack and 34 of 48 on the second. Its most common mistake was to take a value that was refused or is out of date.
+
+These are few rounds with one small model, which also wrote and proofread the first pack.
+
 ## Limits
 
 - **Small improvements are slow to win.** At 90% right against 85%, the better miner became champion in 8 of 20 runs within 300 rounds; at 88%, in none. More questions per round would help.
 - **One miner takes the whole reward.** That removes the gain from copies, and it also leaves nothing for honest miners in second place.
-- **Both wording packs here are examples** written by one author for the experiment. Packs written by a model still have to be tested, and code cannot check that a sentence means what it should.
+- **Wording from a small model is plain, and sometimes awkward.** Code without a model does better on it (0.09) than on the pack written by hand (-0.20). A few questions are unclear although the reader answered them, such as asking for the "theoretical limit for racks". A stronger writer, or a different model as the reader, has not been tried.
 - **Within a round, wording is known to whoever receives it.** A miner that has a model learn the patterns during the round is doing the work the subnet asks for.
 
 ## Who would use it
@@ -98,8 +111,8 @@ The demand-side demo for the final submission: a small API that sends a question
 
 | When | Step |
 |---|---|
-| Dec 2026 | Design, task maker, scorer, weights, cheating experiment (done) |
-| Jan 3–8 | Miner and validator over signed web requests (`bittensor.http_auth`, SDK 11); a model-backed miner; wording packs written by a model |
+| Dec 2026 | Design, task maker, wording written by a model, scorer, weights, model-backed miner, cheating experiments (done) |
+| Jan 3–8 | Miner and validator over signed web requests (`bittensor.http_auth`, SDK 11) |
 | Jan 8–12 | Local chain: honest vs. cheating miners experiment |
 | Jan 12–16 | Testnet registration (NetUID), demo API, documentation |
 | Jan 19 | Final submission: repository, NetUID, demo video, pitch |
@@ -112,6 +125,14 @@ The core needs only Python 3.11; the tests need pytest.
 python -m pytest -q
 python -m experiments.cheaters 300 6
 python -m experiments.attacks
+```
+
+To write a wording pack and test it, name any server that speaks the OpenAI chat format (`POQ_MODEL_KEY` if it needs a key):
+
+```bash
+export POQ_MODEL_URL=http://127.0.0.1:8123/v1 POQ_MODEL=qwen2.5-7b-instruct
+python -m poq.writer new.json wording/used_1.json wording/used_2.json wording/model_1.json
+python -m experiments.pack new.json 10 wording/used_1.json wording/used_2.json wording/model_1.json
 ```
 
 ## Background
