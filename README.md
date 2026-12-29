@@ -4,7 +4,7 @@ A Bittensor subnet for answers you can check. Miners answer questions about a se
 
 Built for the 2026 Bittensor Global Hackathon, Track 1: Build a Subnet.
 
-> **Status (Dec 21, 2026): design stage.** This repository holds the design. The miner and validator code, local-chain tests and testnet registration are scheduled for Phase 4 (Jan 3–18, 2027). Nothing below is claimed as running yet.
+> **Status (Dec 29, 2026): core written, not on a chain yet.** The task maker, the scorer, the weights and the cheating experiment run and are tested. The network layer, a model-backed miner, local-chain tests and testnet registration are still to come.
 
 ## The problem
 
@@ -17,41 +17,55 @@ Proof-of-Quote makes grounding a property the network enforces: an answer is onl
 ```
 validator                                   miners
    | 1. pick a fresh document set + questions  |
-   |------------- Query synapse -------------->|
+   |---- question (signed web request) ------->|
    |                                           | 2. answer: claims, each with
    |                                           |    an exact quote + source ref
-   |<------------- Answer ---------------------|
+   |<--- answer (signed web request) ----------|
    | 3. verify every quote by exact match      |
    | 4. compare with hidden reference answers  |
    | 5. score -> set weights on chain          |
 ```
 
-**Query.** Each round the validator builds a task from documents the miners have not seen before: a document set plus questions. Fresh documents every round mean answers cannot be cached or memorised.
+**Query.** Each round a secret seed makes a document, questions and hidden answers. Every miner gets the same sentences and the same questions, with its own facts inside: other fees, dates, names, and other gaps. The validator publishes the seed's hash before the round and the seed after it, so anyone can rebuild the tasks and check the scores.
 
-**Answer.** A miner returns a list of claims. Each claim carries one or more quotes and a reference to where each quote sits (document id and character span).
+**Answer.** For each question a miner returns a value with one to three quotes, each with its place in the document, or declines because the document does not say.
 
-**Scoring.** A miner's score for a round combines:
+**Scoring.** Code decides, never a model:
 
-| Part | What it checks | How |
-|---|---|---|
-| Quote validity | Every quote appears in the cited document, word for word | Exact match after whitespace normalisation; one invented quote zeroes the claim |
-| Correctness | The claims answer the question | Compared with hidden reference answers the validator prepared for this round |
-| Coverage | The answer covers the key facts, not one safe quote | Share of reference facts supported by the miner's quotes |
-| Cost | Short, precise answers beat padded ones | Small penalty for quotes that support no claim |
-
-The validator turns scores into weights with the subnet's standard moving average, so a single lucky round does not decide rewards.
-
-## Why it is hard to game
-
-| Attack | Why it fails |
+| Reply | Points |
 |---|---|
-| Invent a quote | Exact match fails, the claim scores zero |
-| Paste a real but irrelevant quote | It supports no reference fact: no correctness, coverage or relevance credit |
-| Copy another miner's answer | Answers are scored on fresh documents each round; copying needs the answer before the deadline, and identical answers can be detected and split |
-| Cache answers | Documents and questions are new every round |
-| Return the whole document as one quote | Coverage credit needs claims tied to specific facts, and unsupported text is penalised |
+| Right value, and an exact quote from the sentence that states it | 1, less when the quotes run much longer than that sentence |
+| Declined, and the document really does not say | 1 |
+| Declined, but the document says | a small loss, set so that declining everything earns exactly nothing |
+| Wrong value, an invented quote, or a quote that does not show the value | -0.5 |
 
-A planned experiment will run honest miners against each of these cheating miners on a local chain and report who earns what. The subnet only works if cheating earns less, so that comparison is the main result to show.
+Round scores go into a moving average that starts at zero, so one lucky round pays little. Averages below 0.2 earn nothing.
+
+## Does cheating pay?
+
+`python -m experiments.cheaters` runs 100 rounds with 10 seeds. The model miners are simulated at a set error rate; the keyword miner is real code that sees only what a miner receives.
+
+| Miner | Mean score | Reward |
+|---|---|---|
+| Strong model (simulated, 95% right) | 0.93 | 62.6% |
+| Good model (simulated, 85% right) | 0.77 | 34.6% |
+| Weak model (simulated, 65% right) | 0.47 | 2.8% |
+| Keyword search | 0.06 | 0% |
+| Declines everything | 0.00 | 0% |
+| Copies the best miner | -0.03 | 0% |
+| Quotes the whole document | -0.10 | 0% |
+| Replays old answers | -0.37 | 0% |
+| Quotes something unrelated | -0.48 | 0% |
+| Invents quotes | -0.50 | 0% |
+
+If all miners got the same facts, as in a plain design, the copying miner would take 36.6% of the reward.
+
+## Open problems
+
+`python -m experiments.open_problems` measures what this version does not stop:
+
+- **Known sentence patterns.** The patterns are public in this repository. A miner that parses them scored 0.81 without any model. Documents need wording that miners cannot know in advance.
+- **One operator, many miners.** Reward grows with the number of miners someone runs: against four equal rivals, one operator took 13% of the reward with one miner, 57% with five and 80% with ten (one run each). Registration cost is the only brake today.
 
 ## Who would use it
 
@@ -65,11 +79,21 @@ The demand-side demo for the final submission: a small API that sends a question
 
 | When | Step |
 |---|---|
-| Dec 2026 | Design (this document) |
-| Jan 3–8 | Miner and validator on the Bittensor subnet template; quote verifier and scoring with unit tests |
+| Dec 2026 | Design, task maker, scorer, weights, cheating experiment (done) |
+| Jan 3–8 | Miner and validator over signed web requests (`bittensor.http_auth`, SDK 11); a model-backed miner; wording that miners cannot know |
 | Jan 8–12 | Local chain: honest vs. cheating miners experiment |
 | Jan 12–16 | Testnet registration (NetUID), demo API, documentation |
 | Jan 19 | Final submission: repository, NetUID, demo video, pitch |
+
+## Run it
+
+The core needs only Python 3.11; the tests need pytest.
+
+```bash
+python -m pytest -q
+python -m experiments.cheaters
+python -m experiments.open_problems
+```
 
 ## Background
 
