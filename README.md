@@ -1,4 +1,4 @@
-# Proof-of-Quote (PoQ)
+# Proof-of-Quote
 
 A Bittensor subnet for answers you can check. Miners answer questions about a set of documents, and every claim in an answer must carry an exact quote from those documents. Validators score the answers with code, not opinion, so miners are rewarded for being correct and provably grounded, and nothing else.
 
