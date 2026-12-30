@@ -46,7 +46,41 @@ def answers(task: dict, ask) -> list[dict]:
     if len(shows) > 1:  # the same value for two facts, such as one person in two roles
       picked = re.search(r"\d+", ask("\n".join(f"{n}. {document[a:b]}" for n, (a, b) in enumerate(shows, 1)) + f"\n\nQuestion: {question}\nWhich line answers it? Reply with its number only.", 0.0))
       span = shows[int(picked[0]) - 1] if picked and 1 <= int(picked[0]) <= len(shows) else span
-    if span and re.fullmatch(r"[\d,]+", value):  # the model left the unit out; take it from the sentence
-      value = re.search(rf"(?<!\w)\$?{re.escape(value)}(?: days\b|%)?", document[slice(*span)])[0]
-    out.append({"value": value, "quotes": [quote(document, *span)]} if span and value.lower() != "not stated" else {"declined": True})
+    out.append(proved(document, span, value) if span and value.lower() != "not stated" else {"declined": True})
+  return out
+
+
+def proved(document: str, span: tuple[int, int], value: str) -> dict:
+  if re.fullmatch(r"[\d,]+", value):  # the model left the unit out; take it from the sentence
+    value = re.search(rf"(?<!\w)\$?{re.escape(value)}(?: days\b|%)?", document[slice(*span)])[0]
+  return {"value": value, "quotes": [quote(document, *span)]}
+
+
+RULE = "A value that was refused, planned, dropped, corrected, or true only in the past does not count, and neither does a value for something else."
+
+
+def careful(task: dict, ask, tries: int = 2) -> list[dict]:
+  """Like `answers`, for a stronger model: it reads the whole document as numbered lines, names a line and a value, and is then asked to check itself. An answer it does not confirm is not sent."""
+  document, out = task["document"], []
+  spans = sentences(document)
+  lines = "\n".join(f"[{n}] {document[a:b]}" for n, (a, b) in enumerate(spans, 1))
+  for question in task["questions"]:
+    answer, rejected = {"declined": True}, []
+    for _ in range(tries):
+      but = f" Lines {', '.join(map(str, rejected))} do not answer it." if rejected else ""
+      picked = re.search(r"\[?(\d+)\]?\s*\|\s*([^\n]+)", ask(
+        f"{lines}\n\n---\nQuestion: {question}\nWhich line above answers it with a value that holds now? {RULE}{but} "
+        "Reply with the line number and the value copied exactly, like: 7 | 45 days. If no line gives it, reply: 0", 0.0))
+      if not picked or not 1 <= int(picked[1]) <= len(spans):
+        break
+      line, value = int(picked[1]), picked[2].strip().strip('*."“”`').strip()
+      if not value or not re.search(rf"(?<!\w){re.escape(value)}(?!\w)", document[slice(*spans[line - 1])]):
+        rejected.append(line)
+        continue
+      found = proved(document, spans[line - 1], value)
+      if ask(f"{lines}\n\n---\nQuestion: {question}\nProposed answer: {found['value']}, from line {line}. Is this exactly what the question asks for, and does it hold now? {RULE} Reply yes or no.", 0.0).strip().lower().startswith("yes"):
+        answer = found
+        break
+      rejected.append(line)
+    out.append(answer)
   return out

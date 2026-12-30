@@ -38,3 +38,21 @@ def test_one_person_in_two_roles_gets_the_right_quote():
 def test_a_unit_that_the_model_leaves_out_is_taken_from_the_sentence():
   for text, short, full in (("You have 14 days to pay.", "14", "14 days"), ("The fee is $1,850 and rises.", "1,850", "$1,850"), ("Members get 15% off.", "15", "15%")):
     assert miner.answers({"document": text, "questions": ["What is it?"]}, lambda m, t: short)[0]["value"] == full
+
+
+def test_the_careful_miner_sends_only_what_it_confirms():
+  text = "Rent was $900 last year. Rent is $1,850 a month."
+  task = {"document": text, "questions": ["How much is the rent?"]}
+
+  def ask(message, temperature):
+    if "Proposed answer" in message:
+      return "Yes." if "$1,850" in message.split("Proposed")[1] else "No"
+    return "[2] | $1,850" if "Lines 1 do not" in message else "1 | $900"
+  assert miner.careful(task, ask) == [{"value": "$1,850", "quotes": [{"start": 25, "end": 48, "text": "Rent is $1,850 a month."}]}]
+  assert miner.careful(task, lambda m, t: "no" if "Proposed" in m else "1 | $900") == [{"declined": True}]
+
+
+def test_the_careful_miner_does_not_trust_a_wrong_line_or_an_invented_value():
+  task = {"document": "Rent is $1,850 a month.", "questions": ["How much is the rent?"]}
+  for bad in ("9 | $1,850", "1 | $2,000", "0", "no idea"):
+    assert miner.careful(task, lambda m, t: "yes" if "Proposed" in m else bad) == [{"declined": True}]
