@@ -49,7 +49,8 @@ async def send(client, intent, wallet) -> str:
     return f"{type(e).__name__}: {e}"
 
 
-async def run_miner(client, wallet, netuid: int, ip: str, port: int, answers, stake: float = 0, every: float = 120, listen: str = "0.0.0.0") -> None:
+async def run_miner(client, wallet, netuid: int, ip: str, port: int, answers, stake: float = 0, every: float = 120, listen: str = "0.0.0.0", bind: int = 0) -> None:
+  """`port` is the one validators use. `bind` is the one to listen on, if a proxy stands in between."""
   import uvicorn
 
   meta = await subnet(client, netuid)
@@ -66,7 +67,7 @@ async def run_miner(client, wallet, netuid: int, ip: str, port: int, answers, st
         may = validators(await subnet(client, netuid), stake)
       except (bt.BittensorError, OSError) as e:
         print("chain:", e, file=sys.stderr)
-  server = uvicorn.Server(uvicorn.Config(net.app(wallet, answers, lambda: may), host=listen, port=port, log_level="warning", lifespan="off"))
+  server = uvicorn.Server(uvicorn.Config(net.app(wallet, answers, lambda: may), host=listen, port=bind or port, log_level="warning", lifespan="off"))
   serving, keep = asyncio.create_task(server.serve()), asyncio.create_task(refresh())
   try:
     while not server.started and not serving.done():
@@ -78,6 +79,7 @@ async def run_miner(client, wallet, netuid: int, ip: str, port: int, answers, st
   finally:
     server.should_exit = True
     keep.cancel()
+    await asyncio.wait({serving}, timeout=5)  # so that the port is free for a new start
 
 
 def fresh(unused: list[dict], records: list[dict]) -> dict | None:
@@ -115,7 +117,7 @@ async def main(a) -> None:
         await asyncio.to_thread(ask, "Reply with the word ready.", 0.0)
       except OSError as e:
         raise SystemExit(f"the model does not answer, so this miner did not start: {e}")
-      return await run_miner(client, wallet, a.netuid, a.ip, a.port, lambda task: miner.answers(task, ask), a.stake)
+      return await run_miner(client, wallet, a.netuid, a.ip, a.port, lambda task: miner.answers(task, ask), a.stake, bind=a.bind)
     records = rounds.load(a.rounds)
     while True:
       paper = fresh([papers.load(p) for p in sorted(Path(a.papers).glob("*.json"))], records)
@@ -139,6 +141,7 @@ if __name__ == "__main__":
   p.add_argument("--hotkey", default="default")
   p.add_argument("--ip", help="public address of this miner")
   p.add_argument("--port", type=int, default=8091)
+  p.add_argument("--bind", type=int, default=0, help="port to listen on, if it is not --port because of a proxy")
   p.add_argument("--stake", type=float, default=0, help="least stake of a validator that this miner answers")
   p.add_argument("--papers", default="papers")
   p.add_argument("--rounds", default="rounds")

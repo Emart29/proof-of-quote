@@ -80,8 +80,8 @@ def verify(result: dict) -> list[str]:
   return out + (["the answers do not follow from the replies"] if again != result["answers"] else [])
 
 
-def app(answer, per_hour: int = 60):
-  """The web app. `answer` takes a document and its questions."""
+def app(answer, per_hour: int = 60, folder: str | Path = "rounds"):
+  """The web app. `answer` takes a document and its questions. `folder` holds the published rounds, which anyone may download."""
   from starlette.applications import Starlette
   from starlette.responses import FileResponse, JSONResponse
   from starlette.routing import Route
@@ -114,7 +114,15 @@ def app(answer, per_hour: int = 60):
     except (bt.BittensorError, OSError) as e:
       print("chain:", e, flush=True)
       return JSONResponse({"error": "The subnet cannot be reached right now."}, 503)
-  return Starlette(routes=[Route("/", lambda request: FileResponse(PAGE)), Route("/ask", post, methods=["POST"])])
+
+  async def listing(request):
+    return JSONResponse({"rounds": [p.name for p in sorted(Path(folder).glob("*.json"))]})
+
+  async def published(request):
+    path = Path(folder) / f"{request.path_params['number']:08d}.json"
+    return FileResponse(path, media_type="application/json") if path.is_file() else JSONResponse({"error": "No such round."}, 404)
+  return Starlette(routes=[Route("/", lambda request: FileResponse(PAGE)), Route("/ask", post, methods=["POST"]),
+                           Route("/rounds", listing), Route("/rounds/{number:int}.json", published)])
 
 
 async def main(a) -> None:
@@ -126,7 +134,7 @@ async def main(a) -> None:
     async def answer(document: str, questions: list[str]) -> dict:
       known = [p for p in node.peers(await node.subnet(client, a.netuid), me) if isinstance(p, net.Peer)]
       return await ask(wallet, best(rounds.load(a.rounds), known, a.miners), document, questions, a.wait, a.network == "local")
-    await uvicorn.Server(uvicorn.Config(app(answer, a.per_hour), host=a.host, port=a.port, log_level="warning", lifespan="off")).serve()
+    await uvicorn.Server(uvicorn.Config(app(answer, a.per_hour, a.rounds), host=a.host, port=a.port, log_level="warning", lifespan="off")).serve()
 
 
 if __name__ == "__main__":

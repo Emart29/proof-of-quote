@@ -163,7 +163,7 @@ python -m poq.api --network test --netuid N --wallet W --hotkey H --rounds round
 curl -s http://127.0.0.1:8000/ask -d '{"document": "Rent is $1,850 a month.", "questions": ["How much is the rent?"]}'
 ```
 
-Every result carries the miners' signed replies. `python -m poq.verify proof-of-quote.json` checks a downloaded result on your own computer, without trusting the server.
+`GET /rounds` lists the published rounds and `/rounds/N.json` returns one, for the checks above. Every result carries the miners' signed replies. `python -m poq.verify proof-of-quote.json` checks a downloaded result on your own computer, without trusting the server.
 
 With one miner running the free 7B model, all 12 questions on two short documents written for this test came out right, four of them questions that the document does not answer. A question took about 8 seconds on four processor cores. That is a small test, not a measure of quality.
 
@@ -176,7 +176,8 @@ The check proves that the words are in the document. It cannot prove that they a
 | Dec 2026 | Design, task maker, papers written by a model, scorer, weights, model-backed miner, cheating experiments (done) |
 | Dec 2026 | Miner and validator over signed web requests (`bittensor.http_auth`, SDK 11); honest and cheating miners on a local chain (done) |
 | Dec 2026 | Demo API and page, with proofs that can be checked; scored questions that look like customers' (done) |
-| Jan 12–16 | Testnet registration (NetUID), documentation |
+| Dec 30 | Testnet registration, subnet 822 (done) |
+| Jan 2027 | Validator, first miner and demo page online; miners from outside |
 | Jan 19 | Final submission: repository, NetUID, demo video, pitch |
 
 ## Run it
@@ -205,7 +206,7 @@ python -m poq.node miner --network test --netuid N --wallet W --hotkey H --ip PU
 python -m poq.node validator --network test --netuid N --wallet W --hotkey H --papers unused/ --rounds rounds/
 ```
 
-The miner uses the model named by the same `POQ_MODEL_` settings. The validator needs a new paper for every round and waits when there is none. For the local-chain experiment, start the chain first:
+If the miner stands behind a proxy, `--port` is the public port and `--bind` the one to listen on. The miner uses the model named by the same `POQ_MODEL_` settings. The validator needs a new paper for every round and waits when there is none. For the local-chain experiment, start the chain first:
 
 ```bash
 docker run --rm -p 127.0.0.1:9944:9944 ghcr.io/raofoundation/subtensor-localnet:v603

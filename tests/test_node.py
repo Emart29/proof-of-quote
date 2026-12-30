@@ -52,4 +52,6 @@ def test_a_miner_listens_before_it_publishes_its_address():
 
   with pytest.raises(SystemExit, match="stop here"):
     asyncio.run(node.run_miner(Chain(), key, 1, "8.8.8.8", port, lambda task: [], listen="127.0.0.1"))
-  assert heard == [("8.8.8.8", port)]
+  with pytest.raises(SystemExit, match="stop here"):  # behind a proxy, validators use another port
+    asyncio.run(node.run_miner(Chain(), key, 1, "8.8.8.8", 15140, lambda task: [], listen="127.0.0.1", bind=port))
+  assert heard == [("8.8.8.8", port), ("8.8.8.8", 15140)]

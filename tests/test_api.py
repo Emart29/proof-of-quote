@@ -92,3 +92,19 @@ def test_the_miner_reads_ordinary_documents():
   long = " ".join(f"Item {n} is grey." for n in range(200)) + " The gate opens at nine."
   assert "The gate opens at nine." in [long[a:b] for a, b in fitting("when does the gate open?", long)]
   assert answers({"document": DOC, "questions": ["Who does repairs?"]}, lambda m, t: "Ruth Okafor") == [says("Ruth Okafor", "Repairs: Ruth Okafor")]
+
+
+def test_anyone_can_download_the_published_rounds(tmp_path):
+  import urllib.error
+  import urllib.request
+
+  (tmp_path / "00000003.json").write_text('{"round": 3}')
+  (tmp_path / "rounds.secret").write_text("hidden")
+  with serve(api.app(None, folder=tmp_path)) as port:
+    def get(path):
+      with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as r:
+        return json.load(r)
+    assert get("/rounds") == {"rounds": ["00000003.json"]} and get("/rounds/3.json") == {"round": 3}
+    for path in ("/rounds/4.json", "/rounds/rounds.secret", "/rounds/../rounds.secret"):
+      with pytest.raises(urllib.error.HTTPError, match="404"):
+        get(path)
