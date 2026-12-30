@@ -5,7 +5,7 @@ import json
 import pytest
 
 pytest.importorskip("bittensor")
-from poq import api, net
+from poq import api, net, rounds
 from poq.miner import answers, fitting
 from poq.score import supported
 from poq.strategies import quote
@@ -105,6 +105,8 @@ def test_anyone_can_download_the_published_rounds(tmp_path):
       with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as r:
         return json.load(r)
     assert get("/rounds") == {"rounds": ["00000003.json"]} and get("/rounds/3.json") == {"round": 3}
+    assert rounds.download(f"http://127.0.0.1:{port}/", tmp_path / "copy") == 1 and rounds.load(tmp_path / "copy") == [{"round": 3}]
+    assert rounds.download(f"http://127.0.0.1:{port}", tmp_path / "copy") == 0
     for path in ("/rounds/4.json", "/rounds/rounds.secret", "/rounds/../rounds.secret"):
       with pytest.raises(urllib.error.HTTPError, match="404"):
         get(path)

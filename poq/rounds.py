@@ -1,8 +1,12 @@
-"""One round from start to published record, and the check that anyone can run on such a record: python -m poq.rounds FOLDER"""
+"""One round from start to published record, and the check that anyone can run on such a record: python -m poq.rounds FOLDER [URL]
+
+With the address of a validator's page, the rounds that FOLDER does not have yet are downloaded first."""
 from __future__ import annotations
 
 import json
+import re
 import sys
+import urllib.request
 from pathlib import Path
 
 from bittensor.http_auth import AuthError
@@ -39,6 +43,17 @@ def load(folder: str | Path) -> list[dict]:
   return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(Path(folder).glob("*.json"))]
 
 
+def download(url: str, folder: str | Path) -> int:
+  """Gets the published rounds that `folder` does not have yet, and returns how many those were."""
+  def get(path: str) -> bytes:
+    with urllib.request.urlopen(url.rstrip("/") + path, timeout=60) as r:
+      return r.read()
+  names = [n for n in json.loads(get("/rounds"))["rounds"] if re.fullmatch(r"\d{8}\.json", n) and not (Path(folder) / n).exists()]
+  for n in names:
+    save(json.loads(get(f"/rounds/{int(n[:8])}.json")), folder)
+  return len(names)
+
+
 def board(records: list[dict]) -> Champion:
   """The standing after these rounds. The records are the validator's only memory, so it survives a restart and anyone can recompute it."""
   champion = Champion()
@@ -68,6 +83,8 @@ def faults(record: dict) -> list[str]:
 
 
 if __name__ == "__main__":
+  if len(sys.argv) > 2:
+    print("downloaded", download(sys.argv[2], sys.argv[1]), "rounds")
   records = load(sys.argv[1])
   wrong = {r["round"]: f for r in records if (f := faults(r))}
   for n, f in wrong.items():

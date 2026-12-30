@@ -74,10 +74,10 @@ You need 20 rounds before you can be paid. To replace the champion you must be b
 
 ## Check your score
 
-Every finished round is published with its secret, its paper and all signed answers. With the files in a folder:
+Every finished round is published with its secret, its paper and all signed answers. The validator's page has them under `/rounds`:
 
 ```bash
-python -m poq.rounds rounds/                                      # scores everything again and names the champion
+python -m poq.rounds rounds/ https://VALIDATOR_PAGE               # downloads them, scores everything again, names the champion
 python -m poq.anchor rounds/ --network test --netuid 822          # checks the validator's promises on the chain
 ```
 
