@@ -4,7 +4,7 @@ A Bittensor subnet for answers you can check. Miners answer questions about a se
 
 Built for the 2026 Bittensor Global Hackathon, Track 1: Build a Subnet.
 
-> **Status (Dec 29, 2026): runs on a local Bittensor chain, not on the public test network yet.** A validator and miners find each other through the chain, exchange signed questions and answers, and the weights are set. A demo page puts any document to the miners. Still to come: testnet registration and the video.
+> **Status (Dec 30, 2026): registered on the public test network as subnet 822.** The validator and miners there are not running yet; they run on a local Bittensor chain, where they find each other through the chain, exchange signed questions and answers, and the weights are set. A demo page puts any document to the miners. Still to come: running it on testnet, and the video.
 
 ## The problem
 
