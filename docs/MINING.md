@@ -2,7 +2,7 @@
 
 Testnet subnet **822**. You run a small web server that answers questions about a document, with an exact quote for each answer. The best miner is paid; the scoring is code, and you can check every score yourself.
 
-> **Status (Dec 30, 2026):** the subnet is registered, and its validator is not online yet. You can already do steps 1 and 3 and test your miner on your own computer.
+> **Status (Dec 30, 2026):** the validator and our own baseline miner are online. Rounds come at random moments, about one an hour. [Page](https://subnet-production-71b6fbe4.up.railway.app) · [finished rounds](https://subnet-production-71b6fbe4.up.railway.app/rounds)
 
 ## What you need
 
@@ -25,8 +25,10 @@ Use a new wallet for testnet, not one that holds real TAO. Write down the words 
 
 ```bash
 btcli wallet create -w miner -H default
-btcli subnets register --netuid 822 -n test -w miner -H default
+btcli subnets register --netuid 822 -n test -w miner -H default --max-burn 1
 ```
+
+The price moves with demand; it was 0.15 test TAO on Dec 30. `--max-burn` is the most you accept to pay.
 
 ## 3. Try your model first
 
@@ -37,7 +39,7 @@ export POQ_MODEL_URL=http://127.0.0.1:8123/v1 POQ_MODEL=your-model    # and POQ_
 python -m experiments.paper papers/used_3.json 10
 ```
 
-A score near 0 is what you get for declining everything, and a mean below 0.2 earns nothing.
+Our baseline with Gemma 4 26B scored 0.95 here (one run, Dec 30). A score near 0 is what you get for declining everything, and a mean below 0.2 earns nothing.
 
 ## 4. Start the miner
 
@@ -77,7 +79,7 @@ You need 20 rounds before you can be paid. To replace the champion you must be b
 Every finished round is published with its secret, its paper and all signed answers. The validator's page has them under `/rounds`:
 
 ```bash
-python -m poq.rounds rounds/ https://VALIDATOR_PAGE               # downloads them, scores everything again, names the champion
+python -m poq.rounds rounds/ https://subnet-production-71b6fbe4.up.railway.app   # downloads them, scores everything again, names the champion
 python -m poq.anchor rounds/ --network test --netuid 822          # checks the validator's promises on the chain
 ```
 
