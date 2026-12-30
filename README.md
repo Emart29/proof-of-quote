@@ -199,7 +199,7 @@ python -m poq.writer new.json papers/used_*.json
 python -m experiments.paper new.json 10 papers/used_*.json
 ```
 
-To run a node on a subnet, with a registered hotkey:
+To mine on testnet, follow [docs/MINING.md](docs/MINING.md). The commands for a registered hotkey are:
 
 ```bash
 python -m poq.node miner --network test --netuid N --wallet W --hotkey H --ip PUBLIC_IP --port 8091

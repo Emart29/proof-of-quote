@@ -2,7 +2,8 @@
 
 The model is started when a question comes and stopped when none follow, because memory costs money. Settings come from the environment:
 NETUID, VALIDATOR_HOTKEY and MINER_HOTKEY (the JSON of their key files), COLDKEY (its public address), DATA (a folder that is kept),
-PUBLIC_HOST and PUBLIC_PORT (where validators reach the miner), PORT (the demo page), EVERY (mean seconds between rounds)."""
+PUBLIC_HOST and PUBLIC_PORT (where validators reach the miner), PORT (the demo page), EVERY (mean seconds between rounds),
+NETWORK (test unless it says otherwise) and MODEL_URL (a model server that already runs, in place of our own)."""
 import asyncio
 import os
 import socket
@@ -20,6 +21,7 @@ from poq import api, miner, node, writer
 
 MODEL, BIND, IDLE = os.environ.get("MODEL", "/app/model.gguf"), 9100, 90
 URL = "http://127.0.0.1:8123/v1"
+NETWORK = os.environ.get("NETWORK", "test")
 
 
 class OnDemand:
@@ -78,14 +80,14 @@ def wallet(name: str) -> bt.Wallet:
 
 
 async def run_validator(netuid: int, rounds: str) -> None:
-  await node.main(SimpleNamespace(role="validator", network="test", netuid=netuid, wallet="poq", hotkey="validator", papers=os.environ.get("PAPERS", "/app/unused"), rounds=rounds,
+  await node.main(SimpleNamespace(role="validator", network=NETWORK, netuid=netuid, wallet="poq", hotkey="validator", papers=os.environ.get("PAPERS", "/app/unused"), rounds=rounds,
                                   wait=60, every=float(os.environ.get("EVERY", "14400"))))
 
 
 async def run_miner(netuid: int) -> None:
-  model = OnDemand()
+  model = writer.server(os.environ["MODEL_URL"], "default", wait=50) if os.environ.get("MODEL_URL") else OnDemand()
   ip = await asyncio.to_thread(socket.gethostbyname, os.environ["PUBLIC_HOST"])
-  async with bt.Client("test") as client:
+  async with bt.Client(NETWORK) as client:
     await node.run_miner(client, bt.Wallet(name="poq", hotkey="miner"), netuid, ip, int(os.environ["PUBLIC_PORT"]), lambda task: miner.answers(task, model), bind=BIND)
 
 
@@ -104,7 +106,7 @@ async def main() -> None:
   netuid, rounds = int(os.environ["NETUID"]), str(Path(os.environ.get("DATA", "/data")) / "rounds")
   wallet("validator")
   wallet("miner")
-  page = SimpleNamespace(network="test", netuid=netuid, wallet="poq", hotkey="validator", rounds=rounds, miners=3, wait=60, per_hour=60, host="0.0.0.0", port=int(os.environ.get("PORT", "8000")))
+  page = SimpleNamespace(network=NETWORK, netuid=netuid, wallet="poq", hotkey="validator", rounds=rounds, miners=3, wait=60, per_hour=60, host="0.0.0.0", port=int(os.environ.get("PORT", "8000")))
   await asyncio.gather(always("page", lambda: api.main(page)), always("miner", lambda: run_miner(netuid)), always("validator", lambda: run_validator(netuid, rounds)))
 
 
