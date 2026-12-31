@@ -104,6 +104,15 @@ def test_new_values_look_like_the_writers(kind, like, pattern):
   assert len(drawn) > 4 and all(re.fullmatch(pattern, v) for v in drawn), drawn
 
 
+def test_values_with_few_choices_never_stop_a_round():
+  paper = json.loads(json.dumps(PAPER))
+  for f in paper["facts"].values():
+    f["like"] = {"time": "2:30", "percent": "1%", "money": "$2", "days": "2 days"}.get(f["kind"], f["like"])
+  paper["facts"] |= {f"night {n}": {"kind": "time", "like": "2:30", "asks": f"Time {n}?", "says": f"Time {n} is {{v}}.", "not": f"Time {n} was {{v}}."} for n in range(3)}
+  for n in range(20):
+    make(SEED, n, "m", paper)
+
+
 def test_a_number_without_its_unit_is_right():
   q = Question("How long?", "45 days", 0, 18)
   mark = lambda v: question("Notice is 45 days.", q, {"value": v, "quotes": [s.quote("Notice is 45 days.", 0, 18)]})[0]

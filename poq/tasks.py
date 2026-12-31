@@ -11,7 +11,7 @@ import hashlib
 import random
 from dataclasses import dataclass, field
 
-from .papers import digest, value
+from .papers import digest, usual, value
 
 MOST = 8  # questions about one document, in a round or from a customer
 SILENT = 0.25  # how often the document does not say
@@ -67,8 +67,10 @@ def make(seed: bytes, round_number: int, miner: str, paper: dict, rules: int = R
     for name in sorted(facts):
       kind, like = facts[name]["kind"], facts[name]["like"]
       v = value(kind, like, own, paper["names"], moves.get(part))
+      tries = 0
       while v in used:  # no value stands for two things
-        v = value(kind, like, own, paper["names"])
+        tries += 1
+        v = value(kind, like if tries < 1000 else usual(kind, like), own, paper["names"])  # some, such as 2:30 at night, leave a single choice
       used.add(v)
       held[part, name] = v
   text, where = paper["title"] + "\n\n", {}

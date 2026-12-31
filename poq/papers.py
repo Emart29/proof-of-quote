@@ -56,6 +56,11 @@ def value(kind: str, like: str, r: random.Random, names: dict, move: tuple[float
   return f"${n:,}" if kind == "money" else f"{n} {like.split()[1]}"
 
 
+def usual(kind: str, like: str) -> str:
+  """A value of this kind that has many others near it, for a fact whose own has too few."""
+  return {"time": "12:00", "percent": "50%", "money": "$5,400"}.get(kind) or (f"60 {like.split()[1]}" if kind in ("days", "count") else like)
+
+
 def fault(part: str, text, kind: str = "") -> str | None:
   """What is wrong with the form of a sentence ("says", "not"), a question ("asks") or a sentence without a fact ("plain")."""
   if not isinstance(text, str) or text.count("{v}") != (part in ("says", "not")) or re.search(r"[{}]", text.replace("{v}", "")):
