@@ -1,6 +1,8 @@
 import json
+import math
 import random
 import re
+from datetime import date
 
 import pytest
 
@@ -9,7 +11,7 @@ from poq import strategies as s
 from poq.score import _whole, exact, question, reply
 from poq.tasks import MOST, Question, commitment, make
 from poq.weights import LEAST, Champion
-from poq.papers import MONTHS, fault, problems, value
+from poq.papers import MONTHS, PATTERNS, fault, problems, value
 
 PAPER = PAPERS[0]
 SEED = b"a secret of the validator"
@@ -43,7 +45,49 @@ def test_comparing_the_documents_of_several_miners_shows_no_gap():
         if re.search(re.escape(a) + r"[^\n]{1,40}?" + re.escape(b), text):
           yield part, name
   differ = lambda rules: sum(set(lines(n, "a", rules)) != set(lines(n, "b", rules)) for n in range(40))
-  assert differ(1) > 20 and differ(2) == 0
+  assert differ(1) > 20 and differ(2) == differ(3) == 0
+
+
+def trace(rules, rounds=150):
+  """How often two documents tell the true line from the false one: (right, wrong, cannot tell), as shares of the money and date facts that have both.
+  The reader sorts all lines by how their value moved between the documents and takes the larger group for the true one."""
+  right = wrong = none = 0
+  day = lambda v: date(int(v.split()[2]), MONTHS.index(v.split()[1]) + 1, int(v.split()[0])).toordinal()
+  for paper in PAPERS:
+    for n in range(rounds):
+      a, b = (make(SEED, n, m, paper, rules).document for m in "ab")
+      for kind in ("money", "date"):
+        moved = {}
+        for name, f in paper["facts"].items():
+          for part in ("says", "not"):
+            x, y = f[part].split("{v}")
+            both = [re.search(re.escape(x) + f"({PATTERNS[kind]})" + re.escape(y), d) for d in (a, b)] if f["kind"] == kind else [None]
+            if all(both):
+              v, w = (m[1] for m in both)
+              moved[name, part] = day(w) - day(v) if kind == "date" else math.log(int(re.sub(r"\D", "", w)) / int(re.sub(r"\D", "", v)))
+        near = 1 if kind == "date" else 0.03
+        size = {k: sum(abs(v - w) <= near for w in moved.values()) for k, v in moved.items()}
+        for name in {k for k, _ in moved}:
+          if (name, "says") in moved and (name, "not") in moved:
+            t, f = size[name, "says"], size[name, "not"]
+            apart = abs(moved[name, "says"] - moved[name, "not"]) > near
+            right, wrong, none = right + (apart and t > f), wrong + (apart and f > t), none + (not apart or t == f)
+  total = right + wrong + none
+  return right / total, wrong / total, none / total
+
+
+def test_comparing_how_values_move_does_not_show_which_line_is_true():
+  old, new = trace(2), trace(3)
+  assert old[0] > 0.15 and old[0] > 2 * old[1]  # by the second rules it often did
+  assert new[0] < 0.05 and new[2] > 0.9
+
+
+def test_false_lines_stay_different_from_true_ones():
+  for paper in PAPERS:
+    for n in range(100):
+      for m in "ab":
+        t = make(SEED, n, m, paper)
+        assert all(t.document.count(q.value) >= 1 for q in t.questions if q.value)
 
 
 def test_perfect_reply_scores_one_and_declining_everything_scores_nothing():
