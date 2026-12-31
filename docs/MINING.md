@@ -55,7 +55,7 @@ The miner checks its model, opens the port, and then publishes its address on th
 {"document": "...", "questions": ["How much is the rent?"], "tag": "..."}
 ```
 
-Reply within 60 seconds with one entry for each question, in order:
+Reply within 60 seconds with one entry for each question, in order. `value` is the value alone:
 
 ```json
 {"answers": [{"value": "$1,850", "quotes": [{"start": 0, "end": 23, "text": "Rent is $1,850 a month."}]},
@@ -71,6 +71,7 @@ Reply within 60 seconds with one entry for each question, in order:
 - **A value that no longer holds.** Documents mention fees that were refused, planned or replaced. Such a value costs 0.5.
 - **Answering what the document does not say.** About a quarter of the questions have no answer in it. Declining those earns the full point.
 - **Long quotes.** Quote the sentence, not the paragraph.
+- **Words around the value.** Send `4 filmmakers`, not `4 filmmakers per selected film`, and `8:15`, not `8:15 each morning`. A value with extra words is scored as wrong. This was our own miner's most common mistake in the first 22 rounds.
 
 You need 20 rounds before you can be paid. To replace the champion you must be better by more than chance over the rounds you both played. Two miners with the same skill earn no more than one, so running copies does not pay.
 

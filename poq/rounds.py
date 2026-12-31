@@ -13,7 +13,7 @@ from bittensor.http_auth import AuthError
 
 from .net import Peer, Reply, ask_all, check, question
 from .score import reply as score
-from .tasks import commitment, make, mixed, tag
+from .tasks import RULES, commitment, make, mixed, tag
 from .weights import Champion
 
 
@@ -27,7 +27,7 @@ async def play(wallet, validator: str, number: int, peers: list[Peer | str], pap
   for h in hotkeys:
     r = replies.get(h) or Reply(error="no address published")
     miners[h] = {"score": score(tasks[h], r.answers())[0]} | ({"error": r.error} if r.error else {"reply": r.body, "signed": r.signed})
-  return {"round": number, "validator": validator, "commitment": promise, "block": block, "beacon": beacon, "secret": secret.hex(), "paper": paper, "questions": count, "miners": miners}
+  return {"round": number, "rules": RULES, "validator": validator, "commitment": promise, "block": block, "beacon": beacon, "secret": secret.hex(), "paper": paper, "questions": count, "miners": miners}
 
 
 def save(record: dict, folder: str | Path) -> Path:
@@ -69,7 +69,7 @@ def faults(record: dict) -> list[str]:
   if promise != record["commitment"]:
     out.append("the secret and the paper do not match the commitment")
   for h, m in record["miners"].items():
-    task, reply = make(seed, record["round"], h, paper), Reply(m.get("reply", ""), m.get("signed"), m.get("error", ""))
+    task, reply = make(seed, record["round"], h, paper, record.get("rules", 1)), Reply(m.get("reply", ""), m.get("signed"), m.get("error", ""))
     if not reply.error:
       try:
         check(reply, question(task.public(), tag(secret, h)), h, record["validator"])

@@ -1,7 +1,8 @@
 """Makes a round's document, questions and hidden answers from a secret seed and an unpublished paper (see `papers`).
 
-Every miner gets the same document with its own facts: same sentences and questions, other values and other gaps. Copying an answer
-from another miner therefore gives a wrong value, while the difficulty stays equal. The seed is a secret mixed with a later
+Every miner gets the same document with its own facts: same sentences, questions and gaps, other values. Copying a value from another
+miner is therefore wrong, while the difficulty stays equal. The gaps are shared because miners that compare documents could otherwise see
+which lines are true: only those would be missing from some of them. The seed is a secret mixed with a later
 block's hash. The validator publishes one hash of the secret and the paper before that block, and both after the round, so anyone can
 rebuild the tasks and check the scores."""
 from __future__ import annotations
@@ -14,6 +15,7 @@ from .papers import digest, value
 
 MOST = 8  # questions about one document, in a round or from a customer
 SILENT = 0.25  # how often the document does not say
+RULES = 2  # published rounds name the rules they were made by. By the first ones each miner had its own gaps, and only true money and dates moved together
 DECOYS = 0.75  # how often a fact comes with a value that does not hold
 
 
@@ -53,18 +55,18 @@ def tag(secret: bytes, miner: str) -> str:
   return hashlib.sha256(secret + b"tag" + miner.encode()).hexdigest()
 
 
-def make(seed: bytes, round_number: int, miner: str, paper: dict) -> Task:
-  """One miner's version. `common` draws what all miners share, `own` draws this miner's values and gaps."""
+def make(seed: bytes, round_number: int, miner: str, paper: dict, rules: int = RULES) -> Task:
+  """One miner's version. `common` draws what all miners share, `own` draws this miner's values."""
   common, own = _random(seed, round_number), _random(seed, round_number, miner)
   facts = paper["facts"]
   asked = common.sample(sorted(facts), common.randint(1, MOST))
   decoys = {name for name in sorted(facts) if common.random() < DECOYS}
-  silent = {name for name in asked if own.random() < SILENT}
-  move, used, held = (own.uniform(0.6, 1.7), own.randrange(-300, 300)), set(), {}
+  silent = {name for name in asked if (own if rules == 1 else common).random() < SILENT}
+  moves, used, held = {part: (own.uniform(0.6, 1.7), own.randrange(-300, 300)) for part in (("says",) if rules == 1 else ("says", "not"))}, set(), {}
   for part in ("says", "not"):
     for name in sorted(facts):
       kind, like = facts[name]["kind"], facts[name]["like"]
-      v = value(kind, like, own, paper["names"], move if part == "says" else None)
+      v = value(kind, like, own, paper["names"], moves.get(part))
       while v in used:  # no value stands for two things
         v = value(kind, like, own, paper["names"])
       used.add(v)

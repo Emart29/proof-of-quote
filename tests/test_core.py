@@ -33,6 +33,19 @@ def test_miners_get_the_same_questions_and_other_facts():
   assert not {"value", "start"} & set(TASK.public())
 
 
+def test_comparing_the_documents_of_several_miners_shows_no_gap():
+  """With gaps of its own for each miner, the lines that only some of them have would be the true ones."""
+  def lines(n, miner, rules):
+    text = make(SEED, n, miner, PAPER, rules).document
+    for part in ("says", "not"):
+      for name, f in PAPER["facts"].items():
+        a, b = f[part].split("{v}")
+        if re.search(re.escape(a) + r"[^\n]{1,40}?" + re.escape(b), text):
+          yield part, name
+  differ = lambda rules: sum(set(lines(n, "a", rules)) != set(lines(n, "b", rules)) for n in range(40))
+  assert differ(1) > 20 and differ(2) == 0
+
+
 def test_perfect_reply_scores_one_and_declining_everything_scores_nothing():
   assert reply(TASK, s.simulated(1.0)(TASK, random.Random(0), {}))[0] == 1.0
   tasks = [make(SEED, n, "m", PAPER) for n in range(3000)]

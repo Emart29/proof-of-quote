@@ -26,7 +26,7 @@ validator                                   miners
    | 5. score -> set weights on chain          |
 ```
 
-**Query.** Each round uses a fresh paper: a document such as a lease, a leave policy or an event plan, with its facts still open. A secret seed fills in the values, and each miner gets its own: the same sentences and questions, other fees, dates and names, and other gaps. The validator posts one hash of its secret and the paper on the chain before the round, and publishes both after it, so anyone can rebuild the tasks and check the scores.
+**Query.** Each round uses a fresh paper: a document such as a lease, a leave policy or an event plan, with its facts still open. A secret seed fills in the values, and each miner gets its own: the same sentences, questions and gaps, but other fees, dates and names. The validator posts one hash of its secret and the paper on the chain before the round, and publishes both after it, so anyone can rebuild the tasks and check the scores.
 
 **Papers.** A language model on the validator's side writes them (`poq/writer.py`). It invents an organisation, its people and a set of facts, and words each fact three ways: a sentence that states it, a reader's question, and a sentence with a value that does not hold, such as a fee that was planned and dropped. Code checks the form (`poq/papers.py`) and refuses sentences close to published ones. Then a reader model must find every value in the finished document, and must say so when the sentence is missing. Facts it gets wrong are thrown away. The model never decides a value, an answer or a score. A paper is used for one round.
 
@@ -92,15 +92,22 @@ Declining everything earns nothing on average (0.00 over 1,800 rounds below); ov
 | Miner | Mean score | Reward |
 |---|---|---|
 | Strong model (simulated, 95% right) | 0.93 | 100% |
-| Good model (simulated, 85% right) | 0.77 | 0% |
-| Weak model (simulated, 65% right) | 0.48 | 0% |
+| Good model (simulated, 85% right) | 0.78 | 0% |
+| Weak model (simulated, 65% right) | 0.47 | 0% |
 | Code without a model | 0.41 | 0% |
-| Copies the strongest miner | 0.01 | 0% |
+| Copies the strongest miner | 0.03 | 0% |
 | Declines everything | 0.00 | 0% |
 | Quotes the whole document | -0.09 | 0% |
 | Replays old answers | -0.48 | 0% |
 | Quotes something unrelated | -0.50 | 0% |
 | Invents quotes | -0.50 | 0% |
+
+## Found by others
+
+- **Comparing documents** (Buğra, [Loophole](https://github.com/mryavascann/loophole), subnet 770, Dec 31). Under our first rules each miner had its own gaps, and only true lines could be missing. An owner with several keys could compare their documents, see which lines were true, and decline where one was missing. In Buğra's simulation one reader rose from 0.81 with one key to 0.98 with four. Now all miners share the gaps, as Buğra proposed, and a line that differs between documents no longer exists. Values that do not hold now move together as true ones do, which in Buğra's test made a second trace weaker but did not remove it. Rounds made by the first rules are still checked by them.
+- **More keys do not pay on their own** (Buğra, and separately Swift Bot Labs with its Incentive CI, Dec 30). Both found that keys which answer separately earn their owner nothing extra. Swift Bot Labs also found that a champion can register more miners that earn nothing but make a challenger prove a little more: the edge it needs went from about 9.5% to 11% with 100 of them. That one is still open.
+
+## Same facts for everyone
 
 If all miners got the same facts, as in a plain design, the copying miner would score 0.95 and, having registered first, take the whole reward.
 
@@ -123,7 +130,7 @@ The champion never changed hands between equal miners in these runs. A better mi
 
 ## Is a model worth it?
 
-`papers/used_1.json` was written by hand. The other two were written by Qwen2.5 7B, a free model running on four processor cores without a graphics card, in 14 and 17 minutes. `python -m experiments.paper` tested all three:
+`papers/used_1.json` was written by hand. The other two were written by Qwen2.5 7B, a free model running on four processor cores without a graphics card, in 14 and 17 minutes. `python -m experiments.paper` tested all three, under the first rules (see "Found by others"):
 
 | Paper | Code without a model (300 rounds) | The 7B model with our miner code (8 rounds) |
 |---|---|---|
@@ -141,7 +148,7 @@ These are few rounds with one small model, which also wrote and proofread two of
 - **A validator can still say that a miner did not reply.** A signature proves what was answered, not that nothing was. Several validators would make this visible, since each keeps its own rounds.
 - **The maker of a block has some say in its hash.** A validator that also makes that block, or works with whoever does, could still influence a seed. Promises made before the first published round are not checked.
 - **Code without a model earns points.** Documents that read naturally are easier for it than our first ones, on which it scored 0.09 or less. It stays well behind a model, but it would be paid if no better miner took part.
-- **Small improvements are slow to win.** At 90% right against 85%, the better miner became champion in 2 of 20 runs within 300 rounds; at 88%, in none. Rounds as small as a customer's request made this slower: with eight questions in every round, 95% against 85% took 52 rounds.
+- **Small improvements are slow to win.** In Buğra's test a perfect miner replaced a champion at 0.95 in 37 of 100 runs of 600 rounds. In ours, at 90% right against 85%, the better miner became champion in 2 of 20 runs within 300 rounds; at 88%, in none. Rounds as small as a customer's request made this slower: with eight questions in every round, 95% against 85% took 52 rounds.
 - **One miner takes the whole reward.** That removes the gain from copies, and it also leaves nothing for honest miners in second place.
 - **Papers from a small model are plain, and sometimes odd.** A stronger writer, or a different model as the reader, has not been tried.
 - **Within a round, a paper is known to whoever receives it.** A miner that has a model study it during the round is doing the work the subnet asks for.

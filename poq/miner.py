@@ -32,7 +32,7 @@ def fitting(question: str, document: str) -> list[tuple[int, int]]:
 def message(question: str, found: list[str]) -> str:
   return ("\n".join(found) + f"\n\nQuestion: {question}\n"
           "Use only the sentences above. A value that was refused, planned, corrected, or true only in the past is not an answer, and a value for something else is not either. "
-          "Reply with the value alone, copied exactly as written with its unit. If no sentence gives it, reply: not stated.")
+          "Reply with the value alone, copied exactly as written with its unit and without the words around it. If no sentence gives it, reply: not stated.")
 
 
 def answers(task: dict, ask) -> list[dict]:
@@ -50,10 +50,19 @@ def answers(task: dict, ask) -> list[dict]:
   return out
 
 
+HEAD = re.compile(r"(\$[\d,.]*\d|[\d.]+%|\d{1,2}:\d\d|\d+ (?!out\b)[a-z]+)(?=['’]|\s(?:per|in|of|for|each|every|a|an|at|from|across|on|to|prior|before|after|with|during)\b)")
+
+
+def bare(value: str) -> str:
+  """The value without the words that follow it: 4 films, not 4 films per person. Only the value itself scores."""
+  head = HEAD.match(value)
+  return head[1] if head else value
+
+
 def proved(document: str, span: tuple[int, int], value: str) -> dict:
   if re.fullmatch(r"[\d,]+", value):  # the model left the unit out; take it from the sentence
     value = re.search(rf"(?<!\w)\$?{re.escape(value)}(?: days\b|%)?", document[slice(*span)])[0]
-  return {"value": value, "quotes": [quote(document, *span)]}
+  return {"value": bare(value), "quotes": [quote(document, *span)]}
 
 
 RULE = "A value that was refused, planned, dropped, corrected, or true only in the past does not count, and neither does a value for something else."
@@ -70,7 +79,7 @@ def careful(task: dict, ask, tries: int = 2) -> list[dict]:
       but = f" Lines {', '.join(map(str, rejected))} do not answer it." if rejected else ""
       picked = re.search(r"\[?(\d+)\]?\s*\|\s*([^\n]+)", ask(
         f"{lines}\n\n---\nQuestion: {question}\nWhich line above answers it with a value that holds now? {RULE}{but} "
-        "Reply with the line number and the value copied exactly, like: 7 | 45 days. If no line gives it, reply: 0", 0.0))
+        "Reply with the line number and the value alone, copied exactly with its unit and without the words around it, like: 7 | 45 days. If no line gives it, reply: 0", 0.0))
       if not picked or not 1 <= int(picked[1]) <= len(spans):
         break
       line, value = int(picked[1]), picked[2].strip().strip('*."“”`').strip()
