@@ -43,7 +43,7 @@ validator                                   miners
 | Declined, but the document says | -0.33, set so that declining everything earns nothing on average |
 | Wrong value, an invented quote, or a quote that does not show the value | -0.5 |
 
-**Reward.** One miner is paid: the champion. A challenger takes its place only by being better, proved over the rounds both have played (up to 300), with more proof asked when there are more challengers. Among equals, the one that registered first stays. A mean below 0.2 earns nothing.
+**Reward.** One miner is paid: the champion. A challenger takes its place only by being better, proved over the rounds both have played (up to 300), with more proof asked when more miners are ahead of the champion. Among equals, the one that registered first stays. A mean below 0.2 earns nothing.
 
 ## Signed, and open to checking
 
@@ -105,7 +105,7 @@ Declining everything earns nothing on average (0.00 over 1,800 rounds below); ov
 ## Found by others
 
 - **Comparing documents** (Buğra, [Loophole](https://github.com/mryavascann/loophole), subnet 770, Dec 31). Under our first rules each miner had its own gaps, and only true lines could be missing. An owner with several keys could compare their documents, see which lines were true, and decline where one was missing. In Buğra's simulation one reader rose from 0.81 with one key to 0.98 with four. Now all miners share the gaps, as Buğra proposed, and a line that differs between documents no longer exists. Values that do not hold now move together as true ones do, which in Buğra's test made a second trace weaker but did not remove it. Rounds made by the first rules are still checked by them.
-- **More keys do not pay on their own** (Buğra, and separately Swift Bot Labs with its Incentive CI, Dec 30). Both found that keys which answer separately earn their owner nothing extra. Swift Bot Labs also found that a champion can register more miners that earn nothing but make a challenger prove a little more: the edge it needs went from about 9.5% to 11% with 100 of them. That one is still open.
+- **More keys do not pay on their own** (Buğra, and separately Swift Bot Labs with its Incentive CI, Dec 30). Both found that keys which answer separately earn their owner nothing extra. Swift Bot Labs also found that a champion can register more miners that earn nothing but make a challenger prove a little more: the edge it needs went from about 9.5% to 11% with 100 of them. Closed on Dec 31: only miners that are ahead of the champion now count as challengers. In our simulation (15 runs, champion 80% right, better miner 90%), 40 weak extra miners delayed the better one from round 113 to 209 by the old rule, and to 117 by the new one. Extra miners as good as the champion can still raise the bar a little.
 
 ## Same facts for everyone
 

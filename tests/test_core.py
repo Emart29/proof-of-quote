@@ -125,6 +125,17 @@ def test_equal_copies_never_replace_the_champion_and_a_better_miner_does():
   assert board.weights() == {"first": 0.0, "better": 1.0}
 
 
+def test_weak_extra_miners_do_not_raise_the_bar_for_a_better_one():
+  def won(extra):
+    r, board = random.Random(4), Champion()
+    for n in range(300):
+      better = {"champion": r.choice([0.5, 0.7, 0.8, 1.0]), "better": r.choice([0.8, 0.9, 1.0])}
+      board.update(better | {f"extra {k}": 0.3 for k in range(extra)})
+      if board.champion == "better":
+        return n
+  assert won(0) and won(0) == won(100)
+
+
 def test_a_round_counts_as_much_as_it_has_questions():
   board = Champion()
   for n in range(30):

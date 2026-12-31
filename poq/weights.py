@@ -29,8 +29,9 @@ class Champion:
       self.champion = next((m for m in self.scores if self._earns(m)), None)
     rivals = [m for m in self.scores if m != self.champion and self._earns(m)]
     if self.champion and rivals:
-      need = NormalDist().inv_cdf(1 - CHANCE / len(rivals))  # more challengers, more proof
-      lead, best = max((self._lead(m, need), m) for m in rivals)
+      ahead = {m: found for m in rivals if (found := self._ahead(m))}
+      need = NormalDist().inv_cdf(1 - CHANCE / max(len(ahead), 1))  # more challengers, more proof; a miner that is behind is no challenger, so weak ones cannot raise the bar
+      lead, best = max(((gap - need * error, m) for m, (gap, error) in ahead.items()), default=(0.0, None))
       if lead > MARGIN:
         self.champion = best
 
@@ -41,15 +42,15 @@ class Champion:
     s = self.scores[miner]
     return sum(x * n for x, n in s) / sum(n for _, n in s)
 
-  def _lead(self, miner: str, need: float) -> float:
-    """The least by which the miner is better, given the spread. Rounds are compared in pairs, since both met the same questions."""
+  def _ahead(self, miner: str) -> tuple[float, float] | None:
+    """By how much the miner is better, and how uncertain that is, or None if it is not. Rounds are compared in pairs, since both met the same questions."""
     pairs = list(zip(reversed(self.scores[miner]), reversed(self.scores[self.champion])))
     if len(pairs) < LEAST:
-      return -1.0
+      return None
     total = sum(n for (_, n), _ in pairs)
     gap = sum((a - b) * n for (a, n), (b, _) in pairs) / total
     error = math.sqrt(sum((n * (a - b - gap)) ** 2 for (a, n), (b, _) in pairs) * len(pairs) / (len(pairs) - 1)) / total
-    return gap - need * max(error, 0.02 / math.sqrt(len(pairs)))
+    return (gap, max(error, 0.02 / math.sqrt(len(pairs)))) if gap > 0 else None
 
   def weights(self) -> dict[str, float]:
     return {m: float(m == self.champion) for m in self.scores}
