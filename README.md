@@ -126,7 +126,7 @@ If all miners got the same facts, as in a plain design, the copying miner would 
 | 5 | 55% | 21% |
 | 10 | 71% | 21% |
 
-The champion never changed hands between equal miners in these runs. A better miner that registers last does win: at 95% right against 85%, in all 20 runs, after 98 rounds (median). A round counts as much as it has questions.
+The champion never changed hands between equal miners in these runs. A better miner that registers last does win: at 95% right against 85%, in all 20 runs, after 86 rounds (median). A round counts as much as it has questions.
 
 ## Is a model worth it?
 
@@ -148,7 +148,7 @@ These are few rounds with one small model, which also wrote and proofread two of
 - **A validator can still say that a miner did not reply.** A signature proves what was answered, not that nothing was. Several validators would make this visible, since each keeps its own rounds.
 - **The maker of a block has some say in its hash.** A validator that also makes that block, or works with whoever does, could still influence a seed. Promises made before the first published round are not checked.
 - **Code without a model earns points.** Documents that read naturally are easier for it than our first ones, on which it scored 0.09 or less. It stays well behind a model, but it would be paid if no better miner took part.
-- **Small improvements are slow to win.** In Buğra's test a perfect miner replaced a champion at 0.95 in 37 of 100 runs of 600 rounds. In ours, at 90% right against 85%, the better miner became champion in 2 of 20 runs within 300 rounds; at 88%, in none. Rounds as small as a customer's request made this slower: with eight questions in every round, 95% against 85% took 52 rounds.
+- **Small improvements are slow to win.** In Buğra's test a perfect miner replaced a champion at 0.95 in 37 of 100 runs of 600 rounds. In ours, at 90% right against 85%, the better miner became champion in 1 of 20 runs within 300 rounds; at 88%, in none. Rounds as small as a customer's request made this slower: with eight questions in every round, 95% against 85% took 52 rounds.
 - **One miner takes the whole reward.** That removes the gain from copies, and it also leaves nothing for honest miners in second place.
 - **Papers from a small model are plain, and sometimes odd.** A stronger writer, or a different model as the reader, has not been tried.
 - **Within a round, a paper is known to whoever receives it.** A miner that has a model study it during the round is doing the work the subnet asks for.
