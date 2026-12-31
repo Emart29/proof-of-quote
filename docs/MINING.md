@@ -47,7 +47,7 @@ Our baseline with Gemma 4 26B scored 0.95 here (one run, Dec 30). A score near 0
 python -m poq.node miner --network test --netuid 822 --wallet miner --hotkey default --ip YOUR_PUBLIC_IP --port 8091
 ```
 
-The miner checks its model, opens the port, and then publishes its address on the chain. Behind a tunnel or proxy, `--port` is the public port and `--bind` the one to listen on. It answers only signed questions from hotkeys with a validator permit.
+The miner checks its model, opens the port, and then publishes its address on the chain. Behind a tunnel or proxy, `--port` is the public port and `--bind` the one to listen on. `--ip` is then the public address of the tunnel's server. If a VPN or proxy on your computer turns its name into an address such as `198.18.x.x`, that is not the real one; look it up with `nslookup TUNNEL_HOST 1.1.1.1`. It answers only signed questions from hotkeys with a validator permit.
 
 ## What a question looks like
 

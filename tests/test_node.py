@@ -1,3 +1,4 @@
+import asyncio
 from types import SimpleNamespace as N
 
 import pytest
@@ -55,3 +56,15 @@ def test_a_miner_listens_before_it_publishes_its_address():
   with pytest.raises(SystemExit, match="stop here"):  # behind a proxy, validators use another port
     asyncio.run(node.run_miner(Chain(), key, 1, "8.8.8.8", 15140, lambda task: [], listen="127.0.0.1", bind=port))
   assert heard == [("8.8.8.8", port), ("8.8.8.8", 15140)]
+
+
+@pytest.mark.parametrize("ip", ["198.18.128.71", "10.0.0.4", "tunnel.example", None])
+def test_a_miner_does_not_start_with_an_address_that_nobody_can_reach(ip, monkeypatch):
+  class Client:
+    def __init__(self, network): pass
+    async def __aenter__(self): return self
+    async def __aexit__(self, *_): pass
+  monkeypatch.setattr(node.bt, "Client", Client)
+  monkeypatch.setattr(node.bt, "Wallet", lambda **_: None)
+  with pytest.raises(SystemExit, match="not a public address"):
+    asyncio.run(node.main(N(role="miner", network="test", wallet="w", hotkey="h", ip=ip)))

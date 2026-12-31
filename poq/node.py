@@ -112,6 +112,8 @@ async def main(a) -> None:
   wallet = bt.Wallet(name=a.wallet, hotkey=a.hotkey)
   async with bt.Client(a.network) as client:
     if a.role == "miner":
+      if not net.reachable(a.ip or "", a.network == "local"):
+        raise SystemExit(f"--ip {a.ip} is not a public address, so no validator could reach this miner. Behind a tunnel, use the public address of its server; a VPN may hide it, so look it up with: nslookup TUNNEL_HOST 1.1.1.1")
       ask = writer.server(os.environ["POQ_MODEL_URL"], os.environ.get("POQ_MODEL", "default"), os.environ.get("POQ_MODEL_KEY", ""))
       try:
         await asyncio.to_thread(ask, "Reply with the word ready.", 0.0)
